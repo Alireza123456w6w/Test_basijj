@@ -5,8 +5,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AdminPortalView } from './components/AdminPortalView';
+import { AdminSecurityPanel } from './components/AdminSecurityPanel';
 import { EServicesSection } from './components/EServicesSection';
 import { HeroSection } from './components/HeroSection';
+import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { MultimediaSection, type MediaTabKey } from './components/MultimediaSection';
 import { NewsSection } from './components/NewsSection';
 import { PortalFooter } from './components/PortalFooter';
@@ -49,6 +51,7 @@ interface PortalApiPayload {
   notices: NoticeItem[];
   news: NewsArticle[];
   settings?: PortalSettings;
+  security?: { maintenanceMode: boolean };
   multimedia: {
     photos: PhotoGalleryItem[];
     videos: VideoReportItem[];
@@ -69,6 +72,7 @@ export default function App() {
 
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [maintenanceMode, setMaintenanceMode] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<NewsCategory>('all');
@@ -94,6 +98,9 @@ export default function App() {
       if (Array.isArray(data.notices)) setNotices(data.notices);
       if (Array.isArray(data.news)) setNews(data.news);
       if (data.settings) setSettings({ ...INITIAL_PORTAL_SETTINGS, ...data.settings });
+      if (typeof data.security?.maintenanceMode === 'boolean') {
+        setMaintenanceMode(data.security.maintenanceMode);
+      }
       if (data.multimedia) {
         if (Array.isArray(data.multimedia.photos)) setPhotos(data.multimedia.photos);
         if (Array.isArray(data.multimedia.videos)) setVideos(data.multimedia.videos);
@@ -137,12 +144,28 @@ export default function App() {
 
   if (isAdminOpen) {
     return (
-      <AdminPortalView
-        adminToken={adminToken}
-        onTokenChange={setAdminToken}
-        onExitAdmin={() => setIsAdminOpen(false)}
-        onPortalMutated={loadPortalData}
-      />
+      <>
+        <AdminPortalView
+          adminToken={adminToken}
+          onTokenChange={setAdminToken}
+          onExitAdmin={() => setIsAdminOpen(false)}
+          onPortalMutated={loadPortalData}
+        />
+        {adminToken && (
+          <AdminSecurityPanel adminToken={adminToken} onChanged={loadPortalData} />
+        )}
+      </>
+    );
+  }
+
+  if (maintenanceMode) {
+    return (
+      <>
+        <MaintenanceScreen siteTitle={settings.siteTitle} onOpenAdmin={() => setIsAdminOpen(true)} />
+        {adminToken && (
+          <AdminSecurityPanel adminToken={adminToken} onChanged={loadPortalData} />
+        )}
+      </>
     );
   }
 
@@ -235,6 +258,9 @@ export default function App() {
           onClose={() => setActiveServiceForm(null)}
           onSubmitted={(record) => setLastSubmitted(record)}
         />
+      )}
+      {adminToken && (
+        <AdminSecurityPanel adminToken={adminToken} onChanged={loadPortalData} />
       )}
     </div>
   );
