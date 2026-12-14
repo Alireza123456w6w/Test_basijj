@@ -1,0 +1,6 @@
+{
+  "name": "پایگاه مقاومت بسیج شهید دستغیب کنگاور",
+  "description": "درگاه رسمی اطلاع‌رسانی، اخبار، چندرسانه‌ای، نشریات و میز خدمات الکترونیک پایگاه مقاومت بسیج شهید دستغیب شهرستان کنگاور",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

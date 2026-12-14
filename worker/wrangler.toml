@@ -1,0 +1,17 @@
+name = "basij-dastgheib-kangavar-portal"
+main = "index.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+ALLOWED_ORIGIN = "*"
+
+# Optional KV namespace for tracking sequence & request lookup:
+# [[kv_namespaces]]
+# binding = "PORTAL_KV"
+# id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Optional D1 database for structured service requests storage:
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "basij_kangavar_db"
+# database_id = "REPLACE_WITH_D1_DATABASE_ID"
