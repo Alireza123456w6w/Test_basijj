@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Headset, Menu, Search, X } from 'lucide-react';
 import { PORTAL_IMAGES } from '../utils/portalLogic';
+import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
 
 interface PortalHeaderProps {
@@ -108,7 +109,7 @@ export function PortalHeader({
         <div className="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-md flex flex-col lg:flex-row items-start lg:items-center justify-between gap-gutter-md">
           <div className="flex items-center gap-gutter-md">
             <img
-              src={PORTAL_IMAGES.emblem}
+              src={resolveAssetUrl(PORTAL_IMAGES.emblem)}
               alt="نشان رسمی پایگاه مقاومت بسیج شهید دستغیب کنگاور"
               className="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-full border border-light-outline-variant bg-light-surface-bright shrink-0"
             />

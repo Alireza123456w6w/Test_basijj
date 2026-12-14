@@ -22,6 +22,7 @@ import {
   type ServiceType,
   type VideoReportItem,
 } from '../utils/portalLogic';
+import { resolveApiUrl, resolveAssetUrl } from '../utils/runtimeConfig';
 
 interface ModalShellProps {
   title: string;
@@ -79,7 +80,7 @@ export function ArticleModal({
       <article className="flex flex-col gap-gutter-md">
         <figure className="flex flex-col gap-gutter-xs">
           <img
-            src={article.img}
+            src={resolveAssetUrl(article.img)}
             alt={article.alt}
             className="w-full aspect-video object-cover rounded border border-light-outline-variant"
           />
@@ -191,7 +192,7 @@ export function PhotoLightboxModal({
       <div className="flex flex-col gap-gutter-md">
         <div className="bg-light-primary rounded overflow-hidden border border-light-outline-variant">
           <img
-            src={frame.img}
+            src={resolveAssetUrl(frame.img)}
             alt={frame.caption}
             className="w-full aspect-[4/3] object-cover"
           />
@@ -241,7 +242,7 @@ export function VideoPlayerModal({
       <div className="flex flex-col gap-gutter-md">
         <div className="relative aspect-video w-full bg-light-primary rounded overflow-hidden border border-light-outline-variant">
           <img
-            src={video.thumbnail}
+            src={resolveAssetUrl(video.thumbnail)}
             alt={video.alt}
             className="w-full h-full object-cover opacity-80"
           />
@@ -310,7 +311,7 @@ export function PublicationModal({
       <div className="flex flex-col gap-gutter-md">
         <div className="flex flex-col sm:flex-row gap-gutter-md">
           <img
-            src={publication.coverImg}
+            src={resolveAssetUrl(publication.coverImg)}
             alt={publication.alt}
             className="w-28 h-40 object-cover rounded-sm border border-light-outline-variant shrink-0"
           />
@@ -340,7 +341,7 @@ export function PublicationModal({
 
         <div className="flex items-center justify-end gap-gutter-sm pt-gutter-sm border-t border-light-outline-variant">
           <a
-            href={`/api/publications/${publication.id}/pdf`}
+            href={resolveApiUrl(`/api/publications/${publication.id}/pdf`)}
             download={publication.pdfFileName}
             className="inline-flex items-center gap-gutter-xs bg-light-primary hover:bg-light-primary-container text-light-on-primary px-gutter-lg py-gutter-sm rounded font-label text-label-lg font-medium"
           >
@@ -456,7 +457,7 @@ export function ServiceRequestModal({
     setFieldErrors({});
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/services', {
+      const response = await fetch(resolveApiUrl('/api/services'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(localCheck.sanitized),

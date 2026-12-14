@@ -19,6 +19,7 @@ import {
   type PublicationItem,
   type VideoReportItem,
 } from '../utils/portalLogic';
+import { resolveApiUrl, resolveAssetUrl } from '../utils/runtimeConfig';
 
 export type MediaTabKey = 'photos' | 'videos' | 'audio' | 'pubs';
 
@@ -219,7 +220,7 @@ export function MultimediaSection({
                 className="text-right bg-light-surface border border-light-outline-variant hover:border-light-primary rounded-md overflow-hidden flex flex-col transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
               >
                 <img
-                  src={photo.coverImg}
+                  src={resolveAssetUrl(photo.coverImg)}
                   alt={photo.alt}
                   className="aspect-[4/3] w-full object-cover border-b border-light-outline-variant"
                 />
@@ -254,7 +255,7 @@ export function MultimediaSection({
               >
                 <div className="relative aspect-video w-full bg-light-primary overflow-hidden border-b border-light-outline-variant">
                   <img
-                    src={video.thumbnail}
+                    src={resolveAssetUrl(video.thumbnail)}
                     alt={video.alt}
                     className="w-full h-full object-cover opacity-85"
                   />
@@ -384,7 +385,7 @@ export function MultimediaSection({
               >
                 <div className="flex gap-gutter-md">
                   <img
-                    src={pub.coverImg}
+                    src={resolveAssetUrl(pub.coverImg)}
                     alt={pub.alt}
                     className="w-20 h-28 object-cover rounded-sm border border-light-outline-variant shrink-0"
                   />
@@ -410,7 +411,7 @@ export function MultimediaSection({
                     پیش‌نمایش و سرفصل‌ها
                   </button>
                   <a
-                    href={`/api/publications/${pub.id}/pdf`}
+                    href={resolveApiUrl(`/api/publications/${pub.id}/pdf`)}
                     download={pub.pdfFileName}
                     className="inline-flex items-center gap-gutter-xs bg-light-primary text-light-on-primary hover:bg-light-primary-container px-gutter-md py-gutter-xs rounded font-label text-label-sm font-medium transition-colors duration-150 whitespace-nowrap shrink-0"
                   >

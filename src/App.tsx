@@ -39,6 +39,7 @@ import {
   type ServiceType,
   type VideoReportItem,
 } from './utils/portalLogic';
+import { resolveApiUrl } from './utils/runtimeConfig';
 
 interface PortalApiPayload {
   slides: HeroSlide[];
@@ -77,7 +78,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
-    fetch('/api/portal')
+    fetch(resolveApiUrl('/api/portal'))
       .then((res) => (res.ok ? res.json() : null))
       .then((data: PortalApiPayload | null) => {
         if (!active || !data) return;

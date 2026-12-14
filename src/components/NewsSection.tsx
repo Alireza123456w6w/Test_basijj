@@ -1,5 +1,6 @@
 import { ArrowLeft, Newspaper, X } from 'lucide-react';
 import { toPersianDigits, type NewsArticle, type NewsCategory } from '../utils/portalLogic';
+import { resolveAssetUrl } from '../utils/runtimeConfig';
 
 interface NewsSectionProps {
   articles: NewsArticle[];
@@ -117,7 +118,7 @@ export function NewsSection({
               className="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col"
             >
               <img
-                src={article.img}
+                src={resolveAssetUrl(article.img)}
                 alt={article.alt}
                 className="aspect-video w-full object-cover border-b border-light-outline-variant"
               />

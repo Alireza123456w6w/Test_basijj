@@ -68,7 +68,18 @@ async function saveServiceRequest(
   input: ServiceSubmissionInput
 ): Promise<ServiceRequestRecord> {
   let nextSeq = memorySequence++;
-  if (env.PORTAL_KV) {
+  if (env.DB) {
+    const row = await env.DB.prepare(
+      `SELECT MAX(CAST(SUBSTR(tracking_code, 10) AS INTEGER)) AS max_seq
+       FROM service_requests
+       WHERE tracking_code LIKE 'KNG-1405-%'`
+    ).first<{ max_seq?: number | string | null }>();
+    const dbMax = row?.max_seq !== null && row?.max_seq !== undefined ? Number(row.max_seq) : 1002;
+    if (Number.isFinite(dbMax)) {
+      nextSeq = Math.max(1003, dbMax + 1);
+      memorySequence = Math.max(memorySequence, nextSeq + 1);
+    }
+  } else if (env.PORTAL_KV) {
     const rawCounter = await env.PORTAL_KV.get('service_sequence');
     const parsed = rawCounter ? Number(rawCounter) : 1003;
     nextSeq = Number.isFinite(parsed) && parsed >= 1003 ? parsed : 1003;

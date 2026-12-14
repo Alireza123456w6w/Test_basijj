@@ -1,5 +1,6 @@
 import { AtSign, MapPin, Phone } from 'lucide-react';
 import { PORTAL_IMAGES } from '../utils/portalLogic';
+import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
 
 interface PortalFooterProps {
@@ -19,7 +20,7 @@ export function PortalFooter({ onSelectMediaTab, onOpenChannels }: PortalFooterP
         <div className="flex flex-col gap-gutter-sm">
           <div className="flex items-center gap-gutter-sm">
             <img
-              src={PORTAL_IMAGES.emblem}
+              src={resolveAssetUrl(PORTAL_IMAGES.emblem)}
               alt="نشان پایگاه مقاومت بسیج شهید دستغیب کنگاور"
               className="w-12 h-12 object-contain rounded-full bg-light-surface-bright shrink-0"
             />

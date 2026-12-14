@@ -7,6 +7,7 @@ import {
   type HeroSlide,
   type NoticeItem,
 } from '../utils/portalLogic';
+import { resolveAssetUrl } from '../utils/runtimeConfig';
 
 interface HeroSectionProps {
   slides: HeroSlide[];
@@ -57,7 +58,7 @@ export function HeroSection({
         <div className="relative w-full bg-light-primary flex flex-col sm:aspect-video">
           <div className="aspect-video sm:aspect-auto sm:h-full w-full overflow-hidden">
             <img
-              src={slide.img}
+              src={resolveAssetUrl(slide.img)}
               alt={slide.alt}
               className="w-full h-full object-cover"
             />

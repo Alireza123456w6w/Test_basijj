@@ -14,6 +14,7 @@ import {
   type ServiceRequestRecord,
   type ServiceType,
 } from '../utils/portalLogic';
+import { resolveApiUrl } from '../utils/runtimeConfig';
 
 interface EServicesSectionProps {
   onSelectService: (serviceType: ServiceType) => void;
@@ -56,7 +57,7 @@ export function EServicesSection({ onSelectService, lastSubmitted }: EServicesSe
     setIsChecking(true);
     setLookupError(null);
     try {
-      const response = await fetch(`/api/services/${encodeURIComponent(clean)}`);
+      const response = await fetch(resolveApiUrl(`/api/services/${encodeURIComponent(clean)}`));
       const payload = (await response.json()) as { item?: ServiceRequestRecord; error?: string };
       if (!response.ok || !payload.item) {
         setLookupResult(null);
