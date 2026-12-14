@@ -188,6 +188,13 @@ export function PortalFooter({
         <div className="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
           <p className="font-label text-label-sm text-light-on-primary-container">
             کلیه حقوق مادی و معنوی این درگاه متعلق به {settings.siteTitle} می‌باشد.
+            <span
+              className="text-light-on-primary-container/40 hover:text-light-on-primary-container/90 transition-colors select-none"
+              dir="ltr"
+              title="طراح و سازنده درگاه"
+            >
+              {'\u00A0'}· W6W
+            </span>
           </p>
           <div className="flex items-center gap-gutter-md">
             <button

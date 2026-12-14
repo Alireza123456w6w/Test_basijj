@@ -235,6 +235,13 @@ export function AdminPortalView({
       });
       const data = (await res.json()) as { token?: string; error?: string };
       if (!res.ok || !data.token) {
+        if (res.status === 409) {
+          // سرور هنوز رمز اولیه ندارد؛ وضعیت تازه‌سازی می‌شود تا فرم راه‌اندازی اولیه نمایش یابد.
+          await fetchStatus();
+          setAuthPassword('');
+          setAuthError(data.error ?? 'هنوز رمز عبور مدیریت تعریف نشده است؛ فرم راه‌اندازی اولیه نمایش داده شد.');
+          return;
+        }
         setAuthError(data.error ?? 'ورود ناموفق بود.');
         return;
       }

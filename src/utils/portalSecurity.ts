@@ -251,3 +251,93 @@ export function nextFailedRateLimitState(
     lockedUntilMs: nextCount >= maxAttempts ? nowMs + lockDurationMs : 0,
   };
 }
+
+// ==================== Security Controls: Bot Detection & Maintenance Mode ====================
+
+export interface SecuritySettings {
+  botProtectionEnabled: boolean;
+  maintenanceMode: boolean;
+}
+
+export const DEFAULT_SECURITY_SETTINGS: SecuritySettings = {
+  botProtectionEnabled: true,
+  maintenanceMode: false,
+};
+
+export function validateSecuritySettings(
+  input: Partial<SecuritySettings> | null | undefined,
+  fallback: SecuritySettings = DEFAULT_SECURITY_SETTINGS
+): { valid: true; sanitized: SecuritySettings } | { valid: false; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+
+  let botProtectionEnabled = fallback.botProtectionEnabled;
+  if (input?.botProtectionEnabled !== undefined) {
+    if (typeof input.botProtectionEnabled !== 'boolean') {
+      errors.botProtectionEnabled = 'مقدار گزینه تشخیص ربات باید «فعال» یا «غیرفعال» باشد.';
+    } else {
+      botProtectionEnabled = input.botProtectionEnabled;
+    }
+  }
+
+  let maintenanceMode = fallback.maintenanceMode;
+  if (input?.maintenanceMode !== undefined) {
+    if (typeof input.maintenanceMode !== 'boolean') {
+      errors.maintenanceMode = 'مقدار حالت بروزرسانی سایت باید «فعال» یا «غیرفعال» باشد.';
+    } else {
+      maintenanceMode = input.maintenanceMode;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
+  }
+  return { valid: true, sanitized: { botProtectionEnabled, maintenanceMode } };
+}
+
+const BOT_SIGNATURE_PATTERN =
+  /(curl|wget|python-requests|python-http|python-urllib|scrapy|httpclient|libwww|go-http-client|java\/|okhttp|apache-httpclient|node-fetch|axios\/|bot|crawler|spider|headlesschrome|puppeteer|playwright|phantomjs)/i;
+
+/**
+ * تشخیص امضای درخواست‌های خودکار (ربات‌ها) در مسیرهای مدیریت.
+ * درخواست فاقد شناسه مرورگر یا دارای امضای ابزارهای شناخته‌شده، ربات فرض می‌شود.
+ */
+export function detectBotSignature(userAgent: string | null | undefined): boolean {
+  if (!userAgent || userAgent.trim().length < 12) {
+    return true;
+  }
+  return BOT_SIGNATURE_PATTERN.test(userAgent);
+}
+
+export interface LockedIpSummary {
+  ip: string;
+  failedCount: number;
+  locked: boolean;
+  lockedUntilMs: number;
+}
+
+export function summarizeRateLimits(
+  rateLimits: Record<string, RateLimitState>,
+  nowMs = Date.now(),
+  limit = 50
+): LockedIpSummary[] {
+  return Object.entries(rateLimits)
+    .filter(([, state]) => state.failedCount > 0)
+    .map(([ip, state]) => ({
+      ip,
+      failedCount: state.failedCount,
+      locked: state.lockedUntilMs > nowMs,
+      lockedUntilMs: state.lockedUntilMs,
+    }))
+    .sort((a, b) => Number(b.locked) - Number(a.locked) || b.failedCount - a.failedCount)
+    .slice(0, limit);
+}
+
+/**
+ * در حالت بروزرسانی، کدام مسیرهای عمومی باید بسته شوند؟
+ * مسیرهای مدیریت، health و portal همیشه باز می‌مانند.
+ */
+export function isPublicPathBlockedInMaintenance(path: string): boolean {
+  if (!path.startsWith('/api/')) return false;
+  if (path.startsWith('/api/admin')) return false;
+  return path !== '/api/health' && path !== '/api/portal';
+}
