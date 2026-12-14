@@ -1,0 +1,9 @@
+fix(admin): handle 409 at login by switching to setup form; add npm test script
+
+- When the worker has no admin password yet, POST /api/admin/login returns 409.
+  The login form now refetches auth status (which flips the UI to the initial
+  setup form) and clears the entered password, instead of surfacing a generic
+  failure that reads like a wrong-password rejection.
+- Add 'npm test' script (tsx --test src/utils/*.test.ts) and use it in CI so
+  the unit-test step matches local usage. 18/18 tests and tsc pass locally.
+
