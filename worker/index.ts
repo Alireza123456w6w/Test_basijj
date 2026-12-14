@@ -29,14 +29,20 @@ import {
 import {
   checkLoginRateLimit,
   constantTimeEqualText,
+  DEFAULT_SECURITY_SETTINGS,
+  detectBotSignature,
   generateRandomSecretHex,
   hashPassword,
+  isPublicPathBlockedInMaintenance,
   nextFailedRateLimitState,
   signAdminToken,
+  summarizeRateLimits,
   validateAdminPasswordStrength,
   verifyAdminToken,
+  validateSecuritySettings,
   verifyPassword,
   type RateLimitState,
+  type SecuritySettings,
 } from '../src/utils/portalSecurity.ts';
 import { buildPublicationPdfBytes } from '../src/utils/pdfBuilder.ts';
 
@@ -95,6 +101,7 @@ let memorySettings: PortalSettings = { ...INITIAL_PORTAL_SETTINGS };
 let memoryAuditLogs: AdminAuditEntry[] = [];
 const memoryMedia = new Map<string, { record: MediaUploadRecord; bytes: Uint8Array }>();
 let memoryAuth: StoredAuthState = { rateLimits: {}, revokedJtis: [] };
+let memorySecuritySettings: SecuritySettings = { ...DEFAULT_SECURITY_SETTINGS };
 let ephemeralSigningSecret = '';
 let memorySequence = 1003;
 
@@ -310,6 +317,34 @@ async function getSettings(env: WorkerEnv): Promise<PortalSettings> {
 async function saveSettings(env: WorkerEnv, settings: PortalSettings): Promise<void> {
   memorySettings = settings;
   await setKvValue(env, 'portal_settings', settings);
+}
+
+async function getSecuritySettings(env: WorkerEnv): Promise<SecuritySettings> {
+  const stored = await getKvValue<Partial<SecuritySettings>>(env, 'security_settings');
+  if (stored) {
+    return {
+      botProtectionEnabled:
+        typeof stored.botProtectionEnabled === 'boolean'
+          ? stored.botProtectionEnabled
+          : DEFAULT_SECURITY_SETTINGS.botProtectionEnabled,
+      maintenanceMode:
+        typeof stored.maintenanceMode === 'boolean'
+          ? stored.maintenanceMode
+          : DEFAULT_SECURITY_SETTINGS.maintenanceMode,
+    };
+  }
+  return memorySecuritySettings;
+}
+
+async function saveSecuritySettings(env: WorkerEnv, settings: SecuritySettings): Promise<void> {
+  memorySecuritySettings = settings;
+  if (env.DB || env.PORTAL_KV) {
+    try {
+      await setKvValue(env, 'security_settings', settings);
+    } catch {
+      // Memory state updated
+    }
+  }
 }
 
 async function getNewsList(env: WorkerEnv): Promise<NewsArticle[]> {
@@ -664,6 +699,19 @@ export default {
     const pubHeaders = publicCorsHeaders(request, env);
     const admHeaders = adminCorsHeaders(request, env);
 
+    // Maintenance Mode Gate: while the portal is under maintenance, public API routes
+    // respond with 503. Admin routes, health and the portal payload remain available.
+    if (isPublicPathBlockedInMaintenance(path)) {
+      const security = await getSecuritySettings(env);
+      if (security.maintenanceMode) {
+        return jsonResponse(
+          { error: 'درگاه در حال بروزرسانی است؛ به‌زودی بازخواهیم گشت.', maintenance: true },
+          503,
+          pubHeaders
+        );
+      }
+    }
+
     // Public Health & Root Status
     if (request.method === 'GET' && (path === '/' || path === '/api/health')) {
       return jsonResponse(
@@ -741,10 +789,11 @@ export default {
 
     // Public Portal Payload
     if (request.method === 'GET' && path === '/api/portal') {
-      const [news, notices, settings] = await Promise.all([
+      const [news, notices, settings, security] = await Promise.all([
         getNewsList(env),
         getNoticesList(env),
         getSettings(env),
+        getSecuritySettings(env),
       ]);
       const slides = buildHeroSlidesFromNews(news, settings.featuredNewsIds);
       return jsonResponse(
@@ -753,6 +802,7 @@ export default {
           notices,
           news,
           settings,
+          security: { maintenanceMode: security.maintenanceMode },
           multimedia: {
             photos: INITIAL_PHOTO_REPORTS,
             videos: INITIAL_VIDEO_REPORTS,
@@ -914,6 +964,19 @@ export default {
       }
       const authState = await loadAuthState(env);
       const clientKey = getClientKey(request);
+
+      // Bot Signature Detection (toggleable from the admin security center)
+      const securitySettings = await getSecuritySettings(env);
+      if (securitySettings.botProtectionEnabled && detectBotSignature(request.headers.get('user-agent'))) {
+        const botLimit = nextFailedRateLimitState(authState.rateLimits[clientKey]);
+        await saveAuthState(env, {
+          ...authState,
+          rateLimits: { ...authState.rateLimits, [clientKey]: botLimit },
+        });
+        await appendAuditLog(env, 'تلاش ورود ربات', `امضای ربات شناسایی و درخواست مسدود شد. (IP: ${clientKey})`, 'ربات خودکار');
+        return jsonResponse({ error: 'درخواست خودکار در این مسیر پذیرفته نمی‌شود.' }, 403, admHeaders);
+      }
+
       const rateCheck = checkLoginRateLimit(authState.rateLimits[clientKey]);
       if (!rateCheck.allowed) {
         return jsonResponse(
@@ -1424,6 +1487,87 @@ export default {
 
       await appendAuditLog(env, 'بارگذاری تصویر جدید', `${key} (${Math.round(bytes.byteLength / 1024)} KB)`);
       return jsonResponse({ item: record }, 201, admHeaders);
+    }
+
+    // ==================== SECURITY CONTROLS CENTER ====================
+    if (request.method === 'GET' && path === '/api/admin/security') {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+
+      const [settings, state, auditLogs] = await Promise.all([
+        getSecuritySettings(env),
+        loadAuthState(env),
+        listAuditLogs(env),
+      ]);
+
+      const securityActionKeys = ['تلاش ورود ربات', 'ورود ناموفق', 'ورود موفق مدیر', 'رفع قفل IP', 'ویرایش تنظیمات امنیتی'];
+      return jsonResponse(
+        {
+          settings,
+          lockedIps: summarizeRateLimits(state.rateLimits),
+          securityLogs: auditLogs
+            .filter((entry) => securityActionKeys.some((key) => entry.action.includes(key)))
+            .slice(0, 15),
+        },
+        200,
+        admHeaders
+      );
+    }
+
+    if (request.method === 'PUT' && path === '/api/admin/security') {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+
+      let body: Partial<SecuritySettings>;
+      try {
+        body = (await request.json()) as Partial<SecuritySettings>;
+      } catch {
+        return jsonResponse({ error: 'قالب درخواست نامعتبر است.' }, 400, admHeaders);
+      }
+
+      const current = await getSecuritySettings(env);
+      const check = validateSecuritySettings(body, current);
+      if (!check.valid) {
+        return jsonResponse({ error: 'تنظیمات امنیتی معتبر نیست.', errors: check.errors }, 400, admHeaders);
+      }
+
+      await saveSecuritySettings(env, check.sanitized);
+      await appendAuditLog(
+        env,
+        'ویرایش تنظیمات امنیتی',
+        `تشخیص ربات: ${check.sanitized.botProtectionEnabled ? 'فعال' : 'غیرفعال'} — حالت بروزرسانی سایت: ${
+          check.sanitized.maintenanceMode ? 'فعال' : 'غیرفعال'
+        }`
+      );
+      return jsonResponse({ settings: check.sanitized }, 200, admHeaders);
+    }
+
+    if (request.method === 'POST' && path === '/api/admin/security/unlock') {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+
+      let body: { ip?: string };
+      try {
+        body = (await request.json()) as { ip?: string };
+      } catch {
+        return jsonResponse({ error: 'قالب درخواست نامعتبر است.' }, 400, admHeaders);
+      }
+
+      const ip = String(body.ip ?? '').trim();
+      if (!ip) {
+        return jsonResponse({ error: 'نشانی IP برای رفع قفل ارسال نشده است.' }, 400, admHeaders);
+      }
+
+      const state = await loadAuthState(env);
+      if (!state.rateLimits[ip]) {
+        return jsonResponse({ error: 'این نشانی در فهرست قفل‌ها یافت نشد.' }, 404, admHeaders);
+      }
+
+      const cleaned = { ...state.rateLimits };
+      delete cleaned[ip];
+      await saveAuthState(env, { ...state, rateLimits: cleaned });
+      await appendAuditLog(env, 'رفع قفل IP', `قفل نشانی ${ip} توسط مدیر برداشته شد.`);
+      return jsonResponse({ ok: true, lockedIps: summarizeRateLimits(cleaned) }, 200, admHeaders);
     }
 
     return jsonResponse({ error: 'مسیر درخواستی در سرور یافت نشد.' }, 404, isAdminRoute ? admHeaders : pubHeaders);
