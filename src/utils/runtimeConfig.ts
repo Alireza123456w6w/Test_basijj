@@ -1,8 +1,15 @@
 function getViteEnv(): Record<string, string | undefined> {
   try {
-    const meta = import.meta as unknown as { env?: Record<string, string | undefined> };
-    return meta.env ?? {};
+    // IMPORTANT: keep direct `import.meta.env.X` member expressions here.
+    // Vite statically replaces only direct member access during build;
+    // aliasing (const meta = import.meta) leaves a runtime lookup that is
+    // undefined in production, which broke asset base paths and the API base URL.
+    return {
+      BASE_URL: import.meta.env.BASE_URL,
+      VITE_API_BASE_URL: import.meta.env.VITE_API_BASE_URL,
+    };
   } catch {
+    // In plain Node (unit tests) import.meta.env is undefined -> fall back to defaults.
     return {};
   }
 }
