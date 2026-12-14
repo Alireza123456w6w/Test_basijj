@@ -1,25 +1,29 @@
 import { useState, type FormEvent } from 'react';
-import { Headset, Menu, Search, X } from 'lucide-react';
-import { PORTAL_IMAGES } from '../utils/portalLogic';
+import { Headset, Lock, Menu, Search, X } from 'lucide-react';
+import { PORTAL_IMAGES, type PortalSettings } from '../utils/portalLogic';
 import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
 
 interface PortalHeaderProps {
+  settings: PortalSettings;
   searchQuery: string;
   onSearchChange: (value: string) => void;
   onSearchSubmit: (value: string) => void;
   onSelectMediaTab: (tab: MediaTabKey) => void;
   onOpenChannels: () => void;
   onJumpToTracking: () => void;
+  onOpenAdmin: () => void;
 }
 
 export function PortalHeader({
+  settings,
   searchQuery,
   onSearchChange,
   onSearchSubmit,
   onSelectMediaTab,
   onOpenChannels,
   onJumpToTracking,
+  onOpenAdmin,
 }: PortalHeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<string>('top');
@@ -64,17 +68,17 @@ export function PortalHeader({
         <div className="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-xs flex flex-wrap items-center justify-between gap-gutter-sm">
           <div className="flex flex-wrap items-center gap-gutter-sm sm:gap-gutter-md">
             <span className="font-label text-label-sm font-semibold text-gold-accent">
-              بسم الله الرحمن الرحیم
+              {settings.bismillahText}
             </span>
             <span className="text-light-on-primary/40" aria-hidden="true">
               |
             </span>
-            <span className="font-label text-label-sm tabular-nums">دوشنبه ۲۴ آذر ۱۴۰۵</span>
+            <span className="font-label text-label-sm tabular-nums">{settings.currentDateJalali}</span>
             <span className="hidden md:inline text-light-on-primary/40" aria-hidden="true">
               |
             </span>
             <span className="hidden md:inline font-label text-label-sm">
-              ناحیه مقاومت بسیج شهرستان کنگاور
+              {settings.districtName}
             </span>
           </div>
 
@@ -100,6 +104,17 @@ export function PortalHeader({
                 </span>
               ))}
             </nav>
+            <span className="text-light-on-primary/40" aria-hidden="true">
+              |
+            </span>
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-1 font-label text-label-sm text-gold-accent hover:text-light-on-primary transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-accent"
+            >
+              <Lock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>پنل مدیریت</span>
+            </button>
           </div>
         </div>
       </div>
@@ -110,15 +125,15 @@ export function PortalHeader({
           <div className="flex items-center gap-gutter-md">
             <img
               src={resolveAssetUrl(PORTAL_IMAGES.emblem)}
-              alt="نشان رسمی پایگاه مقاومت بسیج شهید دستغیب کنگاور"
+              alt={`نشان رسمی ${settings.siteTitle}`}
               className="w-16 h-16 sm:w-20 sm:h-20 object-contain rounded-full border border-light-outline-variant bg-light-surface-bright shrink-0"
             />
             <div className="flex flex-col gap-gutter-xs">
               <h1 className="font-headline text-headline-md sm:text-headline-lg font-bold text-light-primary">
-                پایگاه مقاومت بسیج شهید دستغیب کنگاور
+                {settings.siteTitle}
               </h1>
               <p className="font-body text-body-md text-light-on-surface-variant">
-                درگاه رسمی اطلاع‌رسانی، فعالیت‌های فرهنگی، جهادی و میز خدمات الکترونیک محله
+                {settings.siteSubtitle}
               </p>
             </div>
           </div>

@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
+    "build:worker": "esbuild worker/index.ts --bundle --format=esm --target=es2022 --outfile=worker/cloudflare-dashboard-worker.js",
     "deploy:worker": "node worker/deploy.mjs"
   },
   "dependencies": {

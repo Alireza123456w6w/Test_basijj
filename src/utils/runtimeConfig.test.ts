@@ -18,7 +18,7 @@ test('resolveAssetUrlWithBase keeps root-relative paths on local dev base /', ()
   );
 });
 
-test('resolveAssetUrlWithBase prefixes GitHub Pages repository subpath', () => {
+test('resolveAssetUrlWithBase prefixes GitHub Pages repository subpath and routes /api/media to Worker', () => {
   assert.equal(
     resolveAssetUrlWithBase('/assets/aistudio/screen_46800f37.jpeg', '/Test_basijj/'),
     '/Test_basijj/assets/aistudio/screen_46800f37.jpeg'
@@ -26,6 +26,10 @@ test('resolveAssetUrlWithBase prefixes GitHub Pages repository subpath', () => {
   assert.equal(
     resolveAssetUrlWithBase('/src/assets/images/hero.jpg', '/Test_basijj'),
     '/Test_basijj/src/assets/images/hero.jpg'
+  );
+  assert.equal(
+    resolveAssetUrlWithBase('/api/media/photo.jpg', '/Test_basijj/', 'https://worker.example.dev'),
+    'https://worker.example.dev/api/media/photo.jpg'
   );
 });
 

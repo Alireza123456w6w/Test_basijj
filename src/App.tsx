@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AdminPortalView } from './components/AdminPortalView';
 import { EServicesSection } from './components/EServicesSection';
 import { HeroSection } from './components/HeroSection';
 import { MultimediaSection, type MediaTabKey } from './components/MultimediaSection';
@@ -25,6 +26,7 @@ import {
   INITIAL_NEWS,
   INITIAL_NOTICES,
   INITIAL_PHOTO_REPORTS,
+  INITIAL_PORTAL_SETTINGS,
   INITIAL_PUBLICATIONS,
   INITIAL_VIDEO_REPORTS,
   filterNews,
@@ -34,6 +36,7 @@ import {
   type NewsCategory,
   type NoticeItem,
   type PhotoGalleryItem,
+  type PortalSettings,
   type PublicationItem,
   type ServiceRequestRecord,
   type ServiceType,
@@ -45,6 +48,7 @@ interface PortalApiPayload {
   slides: HeroSlide[];
   notices: NoticeItem[];
   news: NewsArticle[];
+  settings?: PortalSettings;
   multimedia: {
     photos: PhotoGalleryItem[];
     videos: VideoReportItem[];
@@ -57,10 +61,14 @@ export default function App() {
   const [slides, setSlides] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
   const [notices, setNotices] = useState<NoticeItem[]>(INITIAL_NOTICES);
   const [news, setNews] = useState<NewsArticle[]>(INITIAL_NEWS);
+  const [settings, setSettings] = useState<PortalSettings>(INITIAL_PORTAL_SETTINGS);
   const [photos, setPhotos] = useState<PhotoGalleryItem[]>(INITIAL_PHOTO_REPORTS);
   const [videos, setVideos] = useState<VideoReportItem[]>(INITIAL_VIDEO_REPORTS);
   const [audioTracks, setAudioTracks] = useState<AudioTrackItem[]>(INITIAL_AUDIO_TRACKS);
   const [publications, setPublications] = useState<PublicationItem[]>(INITIAL_PUBLICATIONS);
+
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [adminToken, setAdminToken] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<NewsCategory>('all');
@@ -76,29 +84,30 @@ export default function App() {
   const [activeServiceForm, setActiveServiceForm] = useState<ServiceType | null>(null);
   const [lastSubmitted, setLastSubmitted] = useState<ServiceRequestRecord | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    fetch(resolveApiUrl('/api/portal'))
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: PortalApiPayload | null) => {
-        if (!active || !data) return;
-        if (Array.isArray(data.slides) && data.slides.length) setSlides(data.slides);
-        if (Array.isArray(data.notices) && data.notices.length) setNotices(data.notices);
-        if (Array.isArray(data.news) && data.news.length) setNews(data.news);
-        if (data.multimedia) {
-          if (Array.isArray(data.multimedia.photos)) setPhotos(data.multimedia.photos);
-          if (Array.isArray(data.multimedia.videos)) setVideos(data.multimedia.videos);
-          if (Array.isArray(data.multimedia.audio)) setAudioTracks(data.multimedia.audio);
-          if (Array.isArray(data.multimedia.publications)) setPublications(data.multimedia.publications);
-        }
-      })
-      .catch(() => {
-        // Hydrated initial dataset remains active
-      });
-    return () => {
-      active = false;
-    };
+  const loadPortalData = useCallback(async () => {
+    try {
+      const res = await fetch(resolveApiUrl('/api/portal'));
+      if (!res.ok) return;
+      const data = (await res.json()) as PortalApiPayload | null;
+      if (!data) return;
+      if (Array.isArray(data.slides) && data.slides.length) setSlides(data.slides);
+      if (Array.isArray(data.notices)) setNotices(data.notices);
+      if (Array.isArray(data.news)) setNews(data.news);
+      if (data.settings) setSettings({ ...INITIAL_PORTAL_SETTINGS, ...data.settings });
+      if (data.multimedia) {
+        if (Array.isArray(data.multimedia.photos)) setPhotos(data.multimedia.photos);
+        if (Array.isArray(data.multimedia.videos)) setVideos(data.multimedia.videos);
+        if (Array.isArray(data.multimedia.audio)) setAudioTracks(data.multimedia.audio);
+        if (Array.isArray(data.multimedia.publications)) setPublications(data.multimedia.publications);
+      }
+    } catch {
+      // Hydrated initial dataset remains active
+    }
   }, []);
+
+  useEffect(() => {
+    void loadPortalData();
+  }, [loadPortalData]);
 
   const filteredNews = useMemo(
     () => filterNews(news, { query: searchQuery, category: activeCategory }),
@@ -126,15 +135,28 @@ export default function App() {
     document.getElementById('tracking-panel')?.scrollIntoView({ behavior: 'smooth' });
   }
 
+  if (isAdminOpen) {
+    return (
+      <AdminPortalView
+        adminToken={adminToken}
+        onTokenChange={setAdminToken}
+        onExitAdmin={() => setIsAdminOpen(false)}
+        onPortalMutated={loadPortalData}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
       <PortalHeader
+        settings={settings}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onSearchSubmit={handleSearchSubmit}
         onSelectMediaTab={setActiveMediaTab}
         onOpenChannels={() => setChannelsOpen(true)}
         onJumpToTracking={handleJumpToTracking}
+        onOpenAdmin={() => setIsAdminOpen(true)}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-gutter-md sm:px-gutter-lg py-gutter-lg flex flex-col gap-section">
@@ -176,8 +198,10 @@ export default function App() {
       </main>
 
       <PortalFooter
+        settings={settings}
         onSelectMediaTab={setActiveMediaTab}
         onOpenChannels={() => setChannelsOpen(true)}
+        onOpenAdmin={() => setIsAdminOpen(true)}
       />
 
       {selectedArticle && (
@@ -202,7 +226,9 @@ export default function App() {
           onClose={() => setSelectedPublication(null)}
         />
       )}
-      {channelsOpen && <ChannelsModal onClose={() => setChannelsOpen(false)} />}
+      {channelsOpen && (
+        <ChannelsModal settings={settings} onClose={() => setChannelsOpen(false)} />
+      )}
       {activeServiceForm && (
         <ServiceRequestModal
           serviceType={activeServiceForm}

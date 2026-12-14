@@ -17,6 +17,7 @@ import {
   type NewsArticle,
   type NoticeItem,
   type PhotoGalleryItem,
+  type PortalSettings,
   type PublicationItem,
   type ServiceRequestRecord,
   type ServiceType,
@@ -354,14 +355,20 @@ export function PublicationModal({
   );
 }
 
-export function ChannelsModal({ onClose }: { onClose: () => void }) {
+export function ChannelsModal({
+  settings,
+  onClose,
+}: {
+  settings: PortalSettings;
+  onClose: () => void;
+}) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const channels = [
-    { name: 'پیام‌رسان ایتا', handle: '@basij_dastgheib_kangavar', desc: 'کانال رسمی اخبار و اطلاعیه‌های فوری پایگاه' },
-    { name: 'پیام‌رسان بله', handle: '@dastgheib_kangavar_bot', desc: 'بازوی ثبت‌نام حلقه‌های صالحین و کمک‌های مومنانه' },
-    { name: 'شبکه ویراستی', handle: '@basij_kangavar', desc: 'بازنشر مواضع فرهنگی و یادداشت‌های بصیرتی' },
-    { name: 'پایگاه آپارات', handle: 'aparat.com/dastgheib_kangavar', desc: 'آرشیو مستندها، نماهنگ‌ها و یادواره شهدای محله' },
+    { name: 'پیام‌رسان ایتا', handle: settings.eitaaHandle, desc: 'کانال رسمی اخبار و اطلاعیه‌های فوری پایگاه' },
+    { name: 'پیام‌رسان بله', handle: settings.baleHandle, desc: 'بازوی ثبت‌نام حلقه‌های صالحین و کمک‌های مومنانه' },
+    { name: 'شبکه ویراستی', handle: settings.virastyHandle, desc: 'بازنشر مواضع فرهنگی و یادداشت‌های بصیرتی' },
+    { name: 'پایگاه آپارات', handle: settings.aparatHandle, desc: 'آرشیو مستندها، نماهنگ‌ها و یادواره شهدای محله' },
   ];
 
   function copyHandle(handle: string) {

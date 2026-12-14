@@ -1,14 +1,21 @@
-import { AtSign, MapPin, Phone } from 'lucide-react';
-import { PORTAL_IMAGES } from '../utils/portalLogic';
+import { AtSign, Lock, MapPin, Phone } from 'lucide-react';
+import { PORTAL_IMAGES, type PortalSettings } from '../utils/portalLogic';
 import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
 
 interface PortalFooterProps {
+  settings: PortalSettings;
   onSelectMediaTab: (tab: MediaTabKey) => void;
   onOpenChannels: () => void;
+  onOpenAdmin: () => void;
 }
 
-export function PortalFooter({ onSelectMediaTab, onOpenChannels }: PortalFooterProps) {
+export function PortalFooter({
+  settings,
+  onSelectMediaTab,
+  onOpenChannels,
+  onOpenAdmin,
+}: PortalFooterProps) {
   function scrollToSection(id: string, mediaTab?: MediaTabKey) {
     if (mediaTab) onSelectMediaTab(mediaTab);
     document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -21,15 +28,15 @@ export function PortalFooter({ onSelectMediaTab, onOpenChannels }: PortalFooterP
           <div className="flex items-center gap-gutter-sm">
             <img
               src={resolveAssetUrl(PORTAL_IMAGES.emblem)}
-              alt="نشان پایگاه مقاومت بسیج شهید دستغیب کنگاور"
+              alt={`نشان ${settings.siteTitle}`}
               className="w-12 h-12 object-contain rounded-full bg-light-surface-bright shrink-0"
             />
             <h3 className="font-title text-title-md font-semibold text-gold-accent">
-              پایگاه شهید دستغیب کنگاور
+              {settings.siteTitle}
             </h3>
           </div>
           <p className="font-body text-body-md text-light-on-primary/90 text-pretty">
-            پایگاه مقاومت بسیج شهید آیت‌الله دستغیب شهرستان کنگاور؛ مجری برنامه‌های فرهنگی، بصیرتی، محرومیت‌زدایی و خدمت‌رسانی محله‌محور.
+            {settings.footerDescription}
           </p>
         </div>
 
@@ -156,11 +163,11 @@ export function PortalFooter({ onSelectMediaTab, onOpenChannels }: PortalFooterP
           <ul className="flex flex-col gap-gutter-xs font-body text-body-md text-light-on-primary/90">
             <li className="flex items-start gap-gutter-xs">
               <MapPin className="w-4 h-4 text-gold-accent shrink-0 mt-1" aria-hidden="true" />
-              <span>استان کرمانشاه، شهرستان کنگاور، محله شهید دستغیب، جنب مسجد پایگاه</span>
+              <span>{settings.address}</span>
             </li>
             <li className="flex items-center gap-gutter-xs tabular-nums">
               <Phone className="w-4 h-4 text-gold-accent shrink-0" aria-hidden="true" />
-              <span dir="ltr">۰۸۳-۴۸۲۲۳۱۰۰</span>
+              <span dir="ltr">{settings.phone}</span>
             </li>
             <li className="flex items-center gap-gutter-xs">
               <AtSign className="w-4 h-4 text-gold-accent shrink-0" aria-hidden="true" />
@@ -170,7 +177,7 @@ export function PortalFooter({ onSelectMediaTab, onOpenChannels }: PortalFooterP
                 className="font-mono text-mono-sm hover:text-gold-accent cursor-pointer text-left"
                 dir="ltr"
               >
-                basij_dastgheib_kangavar@eitaa
+                {settings.eitaaDisplay}
               </button>
             </li>
           </ul>
@@ -180,11 +187,21 @@ export function PortalFooter({ onSelectMediaTab, onOpenChannels }: PortalFooterP
       <div className="bg-light-primary-container border-t border-light-primary">
         <div className="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
           <p className="font-label text-label-sm text-light-on-primary-container">
-            کلیه حقوق مادی و معنوی این درگاه متعلق به پایگاه مقاومت بسیج شهید دستغیب کنگاور می‌باشد.
+            کلیه حقوق مادی و معنوی این درگاه متعلق به {settings.siteTitle} می‌باشد.
           </p>
-          <span className="font-label text-label-sm text-gold-accent tabular-nums">
-            به‌روزرسانی: ۱۴۰۵/۰۹/۲۴
-          </span>
+          <div className="flex items-center gap-gutter-md">
+            <button
+              type="button"
+              onClick={onOpenAdmin}
+              className="inline-flex items-center gap-1 font-label text-label-sm text-light-on-primary-container hover:text-gold-accent cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>ورود به پنل مدیریت</span>
+            </button>
+            <span className="font-label text-label-sm text-gold-accent tabular-nums">
+              به‌روزرسانی: {settings.updatedDateJalali}
+            </span>
+          </div>
         </div>
       </div>
     </footer>

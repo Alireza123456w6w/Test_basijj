@@ -2,14 +2,20 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   INITIAL_NEWS,
+  buildHeroSlidesFromNews,
   filterNews,
   formatStatusLabel,
   generateTrackingCode,
+  isSafeAssetOrHttpUrl,
   isValidIranianNationalId,
   nextSlideIndex,
   normalizeDigits,
   prevSlideIndex,
+  sanitizeMediaFilename,
   toPersianDigits,
+  validateNewsInput,
+  validateNoticeInput,
+  validatePortalSettings,
   validateServiceSubmission,
 } from './portalLogic.ts';
 
@@ -92,4 +98,45 @@ describe('portalLogic pure helpers', () => {
     assert.equal(generateTrackingCode(1003, '۱۴۰۵'), 'KNG-1405-1003');
     assert.equal(formatStatusLabel('approved'), 'تأیید و اقدام شده');
   });
+
+  it('blocks dangerous URL schemes and sanitizes uploaded media filenames', () => {
+    assert.equal(isSafeAssetOrHttpUrl('javascript:alert(1)'), false);
+    assert.equal(isSafeAssetOrHttpUrl('data:text/html,<script>'), false);
+    assert.equal(isSafeAssetOrHttpUrl('/api/media/photo.jpg'), true);
+    assert.equal(isSafeAssetOrHttpUrl('https://example.com/banner.jpg'), true);
+    assert.equal(sanitizeMediaFilename('../../etc/passwd.jpg'), 'passwd.jpg');
+  });
+
+  it('validates news, notice, and portal settings payloads cleanly', () => {
+    const badNews = validateNewsInput({ title: 'کم', category: 'jehadi', summary: 'کم', body: [] });
+    assert.equal(badNews.valid, false);
+
+    const goodNews = validateNewsInput({
+      title: 'برگزاری اردوی جهادی زمستان ۱۴۰۵ در محله دستغیب',
+      category: 'jehadi',
+      summary: 'اردوی جهادی محرومیت‌زدایی با حضور داوطلبان محله برگزار می‌شود.',
+      body: ['پاراگراف اول گزارش کامل برنامه جهادی پایگاه.'],
+      img: '/api/media/sample.jpg',
+    });
+    assert.equal(goodNews.valid, true);
+
+    const goodNotice = validateNoticeInput({
+      badgeText: 'اطلاعیه جدید',
+      variant: 'important',
+      title: 'فراخوان عمومی نشست هم‌اندیشی بسیجیان',
+      summary: 'از کلیه اعضای فعال پایگاه جهت حضور در جلسه عمومی دعوت می‌شود.',
+    });
+    assert.equal(goodNotice.valid, true);
+
+    const goodSettings = validatePortalSettings({
+      siteTitle: 'پایگاه مقاومت بسیج شهید دستغیب کنگاور',
+      phone: '۰۸۳-۴۸۲۲۳۱۰۰',
+    });
+    assert.equal(goodSettings.valid, true);
+
+    const slides = buildHeroSlidesFromNews(INITIAL_NEWS, ['news-2', 'news-0']);
+    assert.equal(slides.length, 3);
+    assert.equal(slides[0].newsId, 'news-2');
+  });
 });
+

@@ -48,7 +48,7 @@ jobs:
       - name: Build static site for GitHub Pages
         env:
           VITE_BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_API_BASE_URL: ${{ steps.cf.outputs.worker_url || vars.VITE_API_BASE_URL }}
+          VITE_API_BASE_URL: ${{ steps.cf.outputs.worker_url || vars.VITE_API_BASE_URL || 'https://dast-gheyb-basij.alireza123456w6w6w.workers.dev' }}
         run: npm run build
 
       - name: Setup GitHub Pages

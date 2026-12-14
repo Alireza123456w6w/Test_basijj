@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const CF_API = 'https://api.cloudflare.com/client/v4';
-const SCRIPT_NAME = 'basij-dastgheib-kangavar-portal';
-const D1_DB_NAME = 'basij_kangavar_db';
+const SCRIPT_NAME = 'dast-gheyb-basij';
+const D1_DB_NAME = 'db_basijj';
 
 async function cfRequest(url, token, options = {}) {
   const res = await fetch(url, {
@@ -93,6 +93,7 @@ async function main() {
         JSON.stringify({
           main_module: 'worker.mjs',
           compatibility_date: '2026-12-01',
+          keep_bindings: ['secret_text', 'r2_bucket'],
           bindings: [
             {
               type: 'd1',
@@ -102,7 +103,7 @@ async function main() {
             {
               type: 'plain_text',
               name: 'ALLOWED_ORIGIN',
-              text: '*',
+              text: 'https://alireza123456w6w.github.io,http://localhost:3000',
             },
           ],
         }),

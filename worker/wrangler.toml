@@ -1,17 +1,27 @@
-name = "basij-dastgheib-kangavar-portal"
+name = "dast-gheyb-basij"
 main = "index.ts"
 compatibility_date = "2026-12-01"
 
 [vars]
-ALLOWED_ORIGIN = "*"
+# Comma-separated explicit origins allowed to call authenticated /api/admin/* endpoints
+ALLOWED_ORIGIN = "https://alireza123456w6w.github.io,http://localhost:3000"
 
-# Optional KV namespace for tracking sequence & request lookup:
+# Cloudflare D1 database binding (required for persistent posts, settings, auth, and service requests)
+[[d1_databases]]
+binding = "DB"
+database_name = "db_basijj"
+database_id = "b19646dc-7ed5-4066-ad6f-648964327e4a"
+
+# Cloudflare R2 bucket binding (optional - uncomment after enabling R2 in Cloudflare Dashboard)
+# [[r2_buckets]]
+# binding = "MEDIA_BUCKET"
+# bucket_name = "basij-kangavar-media"
+
+# Optional KV namespace for fast edge caching / sequence backup
 # [[kv_namespaces]]
 # binding = "PORTAL_KV"
 # id = "REPLACE_WITH_KV_NAMESPACE_ID"
 
-# Optional D1 database for structured service requests storage:
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "basij_kangavar_db"
-# database_id = "REPLACE_WITH_D1_DATABASE_ID"
+# Secrets to configure manually via Wrangler CLI before production use:
+#   npx wrangler secret put ADMIN_PASSCODE
+#   npx wrangler secret put ADMIN_TOKEN_SECRET

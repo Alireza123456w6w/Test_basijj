@@ -33,7 +33,7 @@ export function NewsSection({
   const visibleArticles =
     showArchive || searchQuery.trim() || activeCategory !== 'all'
       ? articles
-      : articles.slice(1, 4);
+      : articles.slice(0, 3);
 
   return (
     <section id="news" aria-label="اخبار و اطلاعیه‌های پایگاه" className="flex flex-col gap-gutter-lg scroll-mt-6">

@@ -123,6 +123,68 @@ export interface ServiceRequestRecord extends ServiceSubmissionInput {
   unitNote: string;
 }
 
+export interface PortalSettings {
+  bismillahText: string;
+  currentDateJalali: string;
+  districtName: string;
+  siteTitle: string;
+  siteSubtitle: string;
+  footerDescription: string;
+  address: string;
+  phone: string;
+  eitaaDisplay: string;
+  eitaaHandle: string;
+  baleHandle: string;
+  virastyHandle: string;
+  aparatHandle: string;
+  updatedDateJalali: string;
+  featuredNewsIds: string[];
+}
+
+export interface NewsArticleInput {
+  id?: string;
+  date: string;
+  category: Exclude<NewsCategory, 'all'>;
+  categoryLabel?: string;
+  title: string;
+  summary: string;
+  body: string[];
+  author: string;
+  readingMinutes: number;
+  img: string;
+  alt: string;
+  caption: string;
+}
+
+export interface NoticeInput {
+  id?: string;
+  badgeText: string;
+  variant: NoticeBadgeVariant;
+  date: string;
+  title: string;
+  summary: string;
+  location: string;
+  schedule: string;
+  actionServiceType?: ServiceType;
+  actionLabel?: string;
+}
+
+export interface AdminAuditEntry {
+  id: string;
+  action: string;
+  detail: string;
+  timestampIso: string;
+  actor: string;
+}
+
+export interface MediaUploadRecord {
+  key: string;
+  url: string;
+  contentType: string;
+  sizeBytes: number;
+  uploadedAtIso: string;
+}
+
 export const SERVICE_METADATA: Record<
   ServiceType,
   {
@@ -336,6 +398,235 @@ export function formatStatusLabel(status: RequestStatus): string {
     case 'approved':
       return 'تأیید و اقدام شده';
   }
+}
+
+export function isSafeAssetOrHttpUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return !/[\s<>"'`]/.test(trimmed);
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeMediaFilename(name: string): string {
+  const base = name.split(/[/\\]/).pop() ?? 'media';
+  const cleaned = base
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^\.+/, '');
+  return cleaned || 'upload.jpg';
+}
+
+const CATEGORY_LABELS: Record<Exclude<NewsCategory, 'all'>, string> = {
+  jehadi: 'خدمات اجتماعی و جهادی',
+  cultural: 'فرهنگی و آموزشی',
+  martyrs: 'ایثار و شهادت',
+};
+
+export function validateNewsInput(
+  input: Partial<NewsArticleInput>
+): { valid: true; sanitized: NewsArticleInput } | { valid: false; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  const category = input.category;
+  if (!category || !(category in CATEGORY_LABELS)) {
+    errors.category = 'دسته‌بندی خبر معتبر نیست.';
+  }
+
+  const title = (input.title ?? '').trim();
+  if (title.length < 6 || title.length > 220) {
+    errors.title = 'عنوان خبر باید بین ۶ تا ۲۲۰ کاراکتر باشد.';
+  }
+
+  const summary = (input.summary ?? '').trim();
+  if (summary.length < 10 || summary.length > 500) {
+    errors.summary = 'خلاصه خبر باید بین ۱۰ تا ۵۰۰ کاراکتر باشد.';
+  }
+
+  const rawBody = Array.isArray(input.body)
+    ? input.body.map((p) => String(p).trim()).filter(Boolean)
+    : [];
+  if (rawBody.length === 0) {
+    errors.body = 'متن کامل خبر باید حداقل یک پاراگراف داشته باشد.';
+  }
+
+  const author = (input.author ?? '').trim() || 'روابط عمومی پایگاه شهید دستغیب';
+  const date = (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴';
+  const img = (input.img ?? '').trim() || PORTAL_IMAGES.heroCommemoration;
+  if (!isSafeAssetOrHttpUrl(img)) {
+    errors.img = 'نشانی تصویر نامعتبر است (تنها مسیرهای داخلی یا http/https مجاز است).';
+  }
+
+  const readingMinutes = Math.min(30, Math.max(1, Math.round(Number(input.readingMinutes) || 3)));
+  const alt = (input.alt ?? '').trim() || title;
+  const caption = (input.caption ?? '').trim() || title;
+  const customLabel = (input.categoryLabel ?? '').trim();
+  const categoryLabel =
+    customLabel || (category && category in CATEGORY_LABELS ? CATEGORY_LABELS[category] : 'اخبار پایگاه');
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
+  }
+
+  return {
+    valid: true,
+    sanitized: {
+      id: input.id?.trim() || undefined,
+      date,
+      category: category!,
+      categoryLabel,
+      title,
+      summary,
+      body: rawBody,
+      author,
+      readingMinutes,
+      img,
+      alt,
+      caption,
+    },
+  };
+}
+
+export function validateNoticeInput(
+  input: Partial<NoticeInput>
+): { valid: true; sanitized: NoticeInput } | { valid: false; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+  const badgeText = (input.badgeText ?? '').trim();
+  if (badgeText.length < 2 || badgeText.length > 40) {
+    errors.badgeText = 'برچسب اطلاعیه باید بین ۲ تا ۴۰ کاراکتر باشد.';
+  }
+
+  const variant = input.variant;
+  if (variant !== 'important' && variant !== 'active' && variant !== 'campaign') {
+    errors.variant = 'نوع اطلاعیه معتبر نیست.';
+  }
+
+  const title = (input.title ?? '').trim();
+  if (title.length < 6 || title.length > 200) {
+    errors.title = 'عنوان اطلاعیه باید بین ۶ تا ۲۰۰ کاراکتر باشد.';
+  }
+
+  const summary = (input.summary ?? '').trim();
+  if (summary.length < 10 || summary.length > 1000) {
+    errors.summary = 'شرح اطلاعیه باید بین ۱۰ تا ۱۰۰۰ کاراکتر باشد.';
+  }
+
+  const location = (input.location ?? '').trim() || 'پایگاه مقاومت بسیج شهید دستغیب کنگاور';
+  const schedule = (input.schedule ?? '').trim() || 'طبق برنامه هفتگی پایگاه';
+  const date = (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴';
+
+  let actionServiceType: ServiceType | undefined;
+  if (input.actionServiceType && input.actionServiceType in SERVICE_METADATA) {
+    actionServiceType = input.actionServiceType;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
+  }
+
+  return {
+    valid: true,
+    sanitized: {
+      id: input.id?.trim() || undefined,
+      badgeText,
+      variant: variant!,
+      date,
+      title,
+      summary,
+      location,
+      schedule,
+      actionServiceType,
+      actionLabel: actionServiceType ? (input.actionLabel ?? '').trim() || 'ثبت در میز خدمات' : undefined,
+    },
+  };
+}
+
+export function validatePortalSettings(
+  input: Partial<PortalSettings>,
+  fallback: PortalSettings = INITIAL_PORTAL_SETTINGS
+): { valid: true; sanitized: PortalSettings } | { valid: false; errors: Record<string, string> } {
+  const errors: Record<string, string> = {};
+
+  const siteTitle = (input.siteTitle ?? fallback.siteTitle).trim();
+  if (siteTitle.length < 4 || siteTitle.length > 120) {
+    errors.siteTitle = 'عنوان پایگاه باید بین ۴ تا ۱۲۰ کاراکتر باشد.';
+  }
+
+  const siteSubtitle = (input.siteSubtitle ?? fallback.siteSubtitle).trim();
+  if (siteSubtitle.length < 4 || siteSubtitle.length > 240) {
+    errors.siteSubtitle = 'توضیح کوتاه هدر باید بین ۴ تا ۲۴۰ کاراکتر باشد.';
+  }
+
+  const phone = (input.phone ?? fallback.phone).trim();
+  if (phone.length < 5 || phone.length > 40) {
+    errors.phone = 'شماره تماس معتبر وارد نمایید.';
+  }
+
+  const address = (input.address ?? fallback.address).trim();
+  if (address.length < 5 || address.length > 240) {
+    errors.address = 'نشانی پایگاه معتبر وارد نمایید.';
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return { valid: false, errors };
+  }
+
+  const featuredNewsIds = Array.isArray(input.featuredNewsIds)
+    ? input.featuredNewsIds.map((id) => String(id).trim()).filter(Boolean).slice(0, 5)
+    : fallback.featuredNewsIds;
+
+  return {
+    valid: true,
+    sanitized: {
+      bismillahText: (input.bismillahText ?? fallback.bismillahText).trim() || fallback.bismillahText,
+      currentDateJalali: (input.currentDateJalali ?? fallback.currentDateJalali).trim() || fallback.currentDateJalali,
+      districtName: (input.districtName ?? fallback.districtName).trim() || fallback.districtName,
+      siteTitle,
+      siteSubtitle,
+      footerDescription: (input.footerDescription ?? fallback.footerDescription).trim() || fallback.footerDescription,
+      address,
+      phone,
+      eitaaDisplay: (input.eitaaDisplay ?? fallback.eitaaDisplay).trim() || fallback.eitaaDisplay,
+      eitaaHandle: (input.eitaaHandle ?? fallback.eitaaHandle).trim() || fallback.eitaaHandle,
+      baleHandle: (input.baleHandle ?? fallback.baleHandle).trim() || fallback.baleHandle,
+      virastyHandle: (input.virastyHandle ?? fallback.virastyHandle).trim() || fallback.virastyHandle,
+      aparatHandle: (input.aparatHandle ?? fallback.aparatHandle).trim() || fallback.aparatHandle,
+      updatedDateJalali: (input.updatedDateJalali ?? fallback.updatedDateJalali).trim() || fallback.updatedDateJalali,
+      featuredNewsIds,
+    },
+  };
+}
+
+export function buildHeroSlidesFromNews(news: NewsArticle[], featuredNewsIds: string[] = []): HeroSlide[] {
+  const chosen: NewsArticle[] = [];
+  for (const id of featuredNewsIds) {
+    const match = news.find((n) => n.id === id);
+    if (match && !chosen.some((c) => c.id === match.id)) {
+      chosen.push(match);
+    }
+  }
+  for (const article of news) {
+    if (chosen.length >= 3) break;
+    if (!chosen.some((c) => c.id === article.id)) {
+      chosen.push(article);
+    }
+  }
+  return chosen.slice(0, 3).map((article, idx) => ({
+    id: `slide-${idx + 1}`,
+    newsId: article.id,
+    img: article.img,
+    alt: article.alt,
+    tag: article.categoryLabel,
+    date: article.date,
+    title: article.title,
+    desc: article.summary,
+  }));
 }
 
 export const PORTAL_IMAGES = {
@@ -739,3 +1030,23 @@ export const SEED_SERVICE_REQUESTS: ServiceRequestRecord[] = [
     unitNote: 'پرونده در حال تطبیق مدارک توسط واحد نیروی انسانی پایگاه است.',
   },
 ];
+
+export const INITIAL_PORTAL_SETTINGS: PortalSettings = {
+  bismillahText: 'بسم الله الرحمن الرحیم',
+  currentDateJalali: 'دوشنبه ۲۴ آذر ۱۴۰۵',
+  districtName: 'ناحیه مقاومت بسیج شهرستان کنگاور',
+  siteTitle: 'پایگاه مقاومت بسیج شهید دستغیب کنگاور',
+  siteSubtitle: 'درگاه رسمی اطلاع‌رسانی، فعالیت‌های فرهنگی، جهادی و میز خدمات الکترونیک محله',
+  footerDescription:
+    'پایگاه مقاومت بسیج شهید آیت‌الله دستغیب شهرستان کنگاور؛ مجری برنامه‌های فرهنگی، بصیرتی، محرومیت‌زدایی و خدمت‌رسانی محله‌محور.',
+  address: 'استان کرمانشاه، شهرستان کنگاور، محله شهید دستغیب، جنب مسجد پایگاه',
+  phone: '۰۸۳-۴۸۲۲۳۱۰۰',
+  eitaaDisplay: 'basij_dastgheib_kangavar@eitaa',
+  eitaaHandle: '@basij_dastgheib_kangavar',
+  baleHandle: '@dastgheib_kangavar_bot',
+  virastyHandle: '@basij_kangavar',
+  aparatHandle: 'aparat.com/dastgheib_kangavar',
+  updatedDateJalali: '۱۴۰۵/۰۹/۲۴',
+  featuredNewsIds: ['news-0', 'news-1', 'news-2'],
+};
+
