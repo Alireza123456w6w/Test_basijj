@@ -27,10 +27,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm install --no-audit --no-fund
 
       - name: Run unit tests & typecheck
         run: |
@@ -39,11 +38,15 @@ jobs:
 
       - name: Deploy Cloudflare D1 & Worker
         id: cf
-        if: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: node worker/deploy.mjs
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
+            node worker/deploy.mjs
+          else
+            echo "CLOUDFLARE_API_TOKEN secret not set; skipping Worker redeploy."
+          fi
 
       - name: Build static site for GitHub Pages
         env:
