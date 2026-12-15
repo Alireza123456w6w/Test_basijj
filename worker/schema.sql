@@ -72,35 +72,3 @@ CREATE TABLE IF NOT EXISTS admin_audit_logs (
   actor TEXT NOT NULL,
   timestamp_iso TEXT NOT NULL
 );
-
-INSERT OR IGNORE INTO service_requests (
-  tracking_code, service_type, full_name, phone, national_id, age_group, address, details, status, submitted_at_jalali, created_at_iso, unit_note
-) VALUES
-  (
-    'KNG-1405-1001',
-    'jehadi_group',
-    'امیرحسین مرادی',
-    '09180001001',
-    NULL,
-    'جوانان (۱۸ تا ۳۰ سال)',
-    'کنگاور، خیابان شهید دستغیب',
-    'آمادگی برای همکاری در بخش عمرانی و رنگ‌آمیزی مدارس محله در روزهای پنج‌شنبه و جمعه.',
-    'approved',
-    '۱۴۰۵/۰۹/۱۸',
-    '2026-12-09T09:30:00.000Z',
-    'درخواست شما در کارگروه جهادی تأیید و به گروه عملیاتی آذرماه اضافه شد.'
-  ),
-  (
-    'KNG-1405-1002',
-    'membership',
-    'محمدرضا طاهری',
-    '09180001002',
-    '3300000000',
-    'نوجوانان (۱۲ تا ۱۷ سال)',
-    'کنگاور، محله شهید دستغیب، کوچه یاس',
-    'متقاضی ثبت‌نام در حلقه صالحین و کلاس‌های تقویتی پایه دهم.',
-    'reviewing',
-    '۱۴۰۵/۰۹/۲۲',
-    '2026-12-13T11:15:00.000Z',
-    'پرونده در حال تطبیق مدارک توسط واحد نیروی انسانی پایگاه است.'
-  );

@@ -421,6 +421,33 @@ export function generateTrackingCode(sequenceNumber: number, jalaliYear = '1405'
   return `KNG-${cleanYear}-${padded}`;
 }
 
+const TRACKING_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+
+export function generateRandomTrackingCode(jalaliYear = '1405'): string {
+  const cleanYear = normalizeDigits(jalaliYear).replace(/\D/g, '').slice(0, 4) || '1405';
+  const bytes = new Uint8Array(10);
+  globalThis.crypto.getRandomValues(bytes);
+  let suffix = '';
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += TRACKING_ALPHABET[bytes[i] % TRACKING_ALPHABET.length];
+  }
+  return `KNG-${cleanYear}-${suffix}`;
+}
+
+export function redactPublicServiceRecord(record: ServiceRequestRecord): ServiceRequestRecord {
+  return {
+    trackingCode: record.trackingCode,
+    serviceType: record.serviceType,
+    fullName: record.fullName,
+    phone: '',
+    details: '',
+    status: record.status,
+    submittedAtJalali: record.submittedAtJalali,
+    createdAtIso: record.createdAtIso,
+    unitNote: record.unitNote,
+  };
+}
+
 export function formatStatusLabel(status: RequestStatus): string {
   switch (status) {
     case 'pending':

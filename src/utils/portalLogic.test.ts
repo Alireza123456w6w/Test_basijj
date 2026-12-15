@@ -5,6 +5,7 @@ import {
   buildHeroSlidesFromNews,
   filterNews,
   formatStatusLabel,
+  generateRandomTrackingCode,
   generateTrackingCode,
   getActiveDomesticMessengers,
   getFooterMessengerInfo,
@@ -14,6 +15,7 @@ import {
   normalizeDigits,
   parseVideoSource,
   prevSlideIndex,
+  redactPublicServiceRecord,
   sanitizeMediaFilename,
   toPersianDigits,
   validateAudioTrackInput,
@@ -100,9 +102,33 @@ describe('portalLogic pure helpers', () => {
     }
   });
 
-  it('generates formatted tracking codes and status labels', () => {
+  it('generates formatted tracking codes, unguessable random codes, redacted public records, and status labels', () => {
     assert.equal(generateTrackingCode(42), 'KNG-1405-0042');
     assert.equal(generateTrackingCode(1003, '۱۴۰۵'), 'KNG-1405-1003');
+    const codeA = generateRandomTrackingCode('۱۴۰۵');
+    const codeB = generateRandomTrackingCode('1405');
+    assert.match(codeA, /^KNG-1405-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+    assert.match(codeB, /^KNG-1405-[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{10}$/);
+    assert.notEqual(codeA, codeB);
+
+    const redacted = redactPublicServiceRecord({
+      trackingCode: codeA,
+      serviceType: 'membership',
+      fullName: 'علی رضایی',
+      phone: '09181234567',
+      nationalId: '3300000000',
+      address: 'کنگاور',
+      details: 'متن محرمانه',
+      status: 'pending',
+      submittedAtJalali: '۱۴۰۵/۰۹/۲۴',
+      createdAtIso: '2026-12-15T00:00:00.000Z',
+      unitNote: 'در صف بررسی',
+    });
+    assert.equal(redacted.phone, '');
+    assert.equal(redacted.details, '');
+    assert.equal(redacted.nationalId, undefined);
+    assert.equal(redacted.address, undefined);
+    assert.equal(redacted.trackingCode, codeA);
     assert.equal(formatStatusLabel('approved'), 'تأیید و اقدام شده');
   });
 

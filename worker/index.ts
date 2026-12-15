@@ -10,7 +10,8 @@ import {
   SERVICE_METADATA,
   buildHeroSlidesFromNews,
   filterNews,
-  generateTrackingCode,
+  generateRandomTrackingCode,
+  redactPublicServiceRecord,
   sanitizeMediaFilename,
   validateAudioTrackInput,
   validateNewsInput,
@@ -54,6 +55,7 @@ import { buildPublicationPdfBytes } from '../src/utils/pdfBuilder.ts';
 interface KvNamespaceLike {
   get(key: string): Promise<string | null>;
   put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
 }
 
 interface D1PreparedStatementLike {
@@ -544,29 +546,17 @@ async function saveServiceRequest(
   env: WorkerEnv,
   input: ServiceSubmissionInput
 ): Promise<ServiceRequestRecord> {
-  let nextSeq = memorySequence++;
-  if (env.DB) {
-    const row = await env.DB.prepare(
-      `SELECT MAX(CAST(SUBSTR(tracking_code, 10) AS INTEGER)) AS max_seq
-       FROM service_requests
-       WHERE tracking_code LIKE 'KNG-1405-%'`
-    ).first<{ max_seq?: number | string | null }>();
-    const dbMax = row?.max_seq !== null && row?.max_seq !== undefined ? Number(row.max_seq) : 1002;
-    if (Number.isFinite(dbMax)) {
-      nextSeq = Math.max(1003, dbMax + 1);
-      memorySequence = Math.max(memorySequence, nextSeq + 1);
-    }
-  } else if (env.PORTAL_KV) {
-    const rawCounter = await env.PORTAL_KV.get('service_sequence');
-    const parsed = rawCounter ? Number(rawCounter) : 1003;
-    nextSeq = Number.isFinite(parsed) && parsed >= 1003 ? parsed : 1003;
-    await env.PORTAL_KV.put('service_sequence', String(nextSeq + 1));
+  let trackingCode = generateRandomTrackingCode('1405');
+  for (let i = 0; i < 5; i++) {
+    const existing = await findServiceRequest(env, trackingCode);
+    if (!existing) break;
+    trackingCode = generateRandomTrackingCode('1405');
   }
 
   const meta = SERVICE_METADATA[input.serviceType];
   const record: ServiceRequestRecord = {
     ...input,
-    trackingCode: generateTrackingCode(nextSeq, '1405'),
+    trackingCode,
     status: 'pending',
     submittedAtJalali: '۱۴۰۵/۰۹/۲۴',
     createdAtIso: new Date().toISOString(),
@@ -612,24 +602,22 @@ async function listServiceRequests(env: WorkerEnv): Promise<ServiceRequestRecord
         `SELECT tracking_code, service_type, full_name, phone, national_id, age_group, address, details, status, submitted_at_jalali, created_at_iso, unit_note
          FROM service_requests ORDER BY created_at_iso DESC LIMIT 100`
       ).all<Record<string, unknown>>();
-      if (res.results.length) {
-        return res.results.map((row) => ({
-          trackingCode: String(row.tracking_code),
-          serviceType: String(row.service_type) as ServiceRequestRecord['serviceType'],
-          fullName: String(row.full_name),
-          phone: String(row.phone),
-          nationalId: row.national_id ? String(row.national_id) : undefined,
-          ageGroup: row.age_group ? String(row.age_group) : undefined,
-          address: row.address ? String(row.address) : undefined,
-          details: String(row.details ?? ''),
-          status: String(row.status) as RequestStatus,
-          submittedAtJalali: String(row.submitted_at_jalali),
-          createdAtIso: String(row.created_at_iso),
-          unitNote: String(row.unit_note),
-        }));
-      }
+      return res.results.map((row) => ({
+        trackingCode: String(row.tracking_code),
+        serviceType: String(row.service_type) as ServiceRequestRecord['serviceType'],
+        fullName: String(row.full_name),
+        phone: String(row.phone),
+        nationalId: row.national_id ? String(row.national_id) : undefined,
+        ageGroup: row.age_group ? String(row.age_group) : undefined,
+        address: row.address ? String(row.address) : undefined,
+        details: String(row.details ?? ''),
+        status: String(row.status) as RequestStatus,
+        submittedAtJalali: String(row.submitted_at_jalali),
+        createdAtIso: String(row.created_at_iso),
+        unitNote: String(row.unit_note),
+      }));
     } catch {
-      // Fallback
+      // Fallback if table not initialized
     }
   }
   return Array.from(memoryRequests.values()).sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
@@ -666,6 +654,7 @@ async function findServiceRequest(
         unitNote: String(row.unit_note),
       };
     }
+    return null;
   }
 
   if (env.PORTAL_KV) {
@@ -1006,7 +995,7 @@ export default {
       }
 
       const created = await saveServiceRequest(env, validation.sanitized);
-      return jsonResponse({ item: created }, 201, pubHeaders);
+      return jsonResponse({ item: redactPublicServiceRecord(created) }, 201, pubHeaders);
     }
 
     if (request.method === 'GET' && path.startsWith('/api/services/')) {
@@ -1015,7 +1004,7 @@ export default {
       if (!found) {
         return jsonResponse({ error: 'درخواستی با این کد رهگیری یافت نشد.' }, 404, pubHeaders);
       }
-      return jsonResponse({ item: found }, 200, pubHeaders);
+      return jsonResponse({ item: redactPublicServiceRecord(found) }, 200, pubHeaders);
     }
 
     // ==================== ADMIN SECURITY & AUTH ====================
@@ -1874,6 +1863,34 @@ export default {
 
       await appendAuditLog(env, 'به‌روزرسانی وضعیت پرونده', `${code} → ${updated.status}`);
       return jsonResponse({ item: updated }, 200, admHeaders);
+    }
+
+    // Delete Service Request
+    if (request.method === 'DELETE' && path.startsWith('/api/admin/services/')) {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+
+      const code = decodeURIComponent(path.replace('/api/admin/services/', '')).trim().toUpperCase();
+      if (!code) {
+        return jsonResponse({ error: 'کد رهگیری معتبر نیست.' }, 400, admHeaders);
+      }
+      const existing = await findServiceRequest(env, code);
+      if (!existing) {
+        return jsonResponse({ error: 'درخواست مورد نظر یافت نشد.' }, 404, admHeaders);
+      }
+
+      if (env.DB) {
+        await env.DB.prepare('DELETE FROM service_requests WHERE UPPER(tracking_code) = ?')
+          .bind(code)
+          .run();
+      }
+      if (env.PORTAL_KV) {
+        await env.PORTAL_KV.delete(`req:${code}`);
+      }
+      memoryRequests.delete(code);
+
+      await appendAuditLog(env, 'حذف درخواست پیگیری', `کد رهگیری: ${code}`);
+      return jsonResponse({ ok: true }, 200, admHeaders);
     }
 
     // Update Portal Settings

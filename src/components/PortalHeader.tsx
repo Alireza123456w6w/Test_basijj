@@ -154,11 +154,13 @@ export function PortalHeader({
               <div className="relative flex-1 lg:w-64">
                 <input
                   id="portal-search"
-                  type="search"
+                  type="text"
+                  inputMode="search"
+                  autoComplete="off"
                   value={searchQuery}
                   onChange={(e) => onSearchChange(e.target.value)}
                   placeholder="جستجو در اخبار و اطلاعیه‌ها..."
-                  className="w-full bg-light-surface border border-light-outline-variant rounded-r px-gutter-md py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary"
+                  className="w-full bg-light-surface border border-light-outline-variant rounded-r pr-gutter-md pl-8 py-gutter-sm font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:outline-none focus:border-light-primary focus-visible:ring-2 focus-visible:ring-light-primary"
                 />
                 {searchQuery && (
                   <button

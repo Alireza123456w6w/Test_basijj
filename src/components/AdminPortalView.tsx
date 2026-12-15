@@ -237,6 +237,7 @@ export function AdminPortalView({
   // Service request edits map
   const [serviceDrafts, setServiceDrafts] = useState<Record<string, { status: RequestStatus; unitNote: string }>>({});
   const [savingServiceCode, setSavingServiceCode] = useState<string | null>(null);
+  const [deletingServiceCode, setDeletingServiceCode] = useState<string | null>(null);
 
   // Security manual block form
   const [blockIpInput, setBlockIpInput] = useState('');
@@ -774,6 +775,31 @@ export function AdminPortalView({
       setBannerMsg({ type: 'err', text: 'خطا در ارتباط با سرور.' });
     } finally {
       setSavingServiceCode(null);
+    }
+  }
+
+  async function handleDeleteServiceRequest(trackingCode: string) {
+    if (!adminToken) return;
+    setDeletingServiceCode(trackingCode);
+    setBannerMsg(null);
+    try {
+      const res = await fetch(resolveApiUrl(`/api/admin/services/${encodeURIComponent(trackingCode)}`), {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${adminToken}`,
+        },
+      });
+      const data = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setBannerMsg({ type: 'err', text: data.error ?? 'خطا در حذف درخواست.' });
+        return;
+      }
+      setBannerMsg({ type: 'ok', text: `پرونده با کد رهگیری ${trackingCode} با موفقیت حذف شد.` });
+      await fetchOverview(adminToken);
+    } catch {
+      setBannerMsg({ type: 'err', text: 'خطا در ارتباط با سرور.' });
+    } finally {
+      setDeletingServiceCode(null);
     }
   }
 
@@ -2592,83 +2618,98 @@ export function AdminPortalView({
                   </div>
 
                   <div className="bg-light-surface-container-lowest border border-light-outline-variant rounded-md divide-y divide-light-outline-variant">
-                    {overview.requests.map((req) => {
-                      const draft = serviceDrafts[req.trackingCode] ?? {
-                        status: req.status,
-                        unitNote: req.unitNote,
-                      };
-                      return (
-                        <div key={req.trackingCode} className="p-gutter-md flex flex-col gap-gutter-sm">
-                          <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-                            <div className="flex flex-wrap items-center gap-gutter-sm">
-                              <strong className="font-mono text-mono-sm text-light-primary">
-                                {req.trackingCode}
-                              </strong>
-                              <span className="font-title text-title-md font-semibold">
-                                {req.fullName}
+                    {overview.requests.length === 0 ? (
+                      <p className="p-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">
+                        در حال حاضر درخواستی در سامانه ثبت نشده است.
+                      </p>
+                    ) : (
+                      overview.requests.map((req) => {
+                        const draft = serviceDrafts[req.trackingCode] ?? {
+                          status: req.status,
+                          unitNote: req.unitNote,
+                        };
+                        return (
+                          <div key={req.trackingCode} className="p-gutter-md flex flex-col gap-gutter-sm">
+                            <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
+                              <div className="flex flex-wrap items-center gap-gutter-sm">
+                                <strong className="font-mono text-mono-sm text-light-primary" dir="ltr">
+                                  {req.trackingCode}
+                                </strong>
+                                <span className="font-title text-title-md font-semibold">
+                                  {req.fullName}
+                                </span>
+                                <span className="font-label text-label-sm text-light-secondary">
+                                  {SERVICE_METADATA[req.serviceType]?.title}
+                                </span>
+                              </div>
+                              <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
+                                تلفن: <span dir="ltr">{req.phone}</span> · تاریخ: {req.submittedAtJalali}
                               </span>
-                              <span className="font-label text-label-sm text-light-secondary">
-                                {SERVICE_METADATA[req.serviceType]?.title}
-                              </span>
                             </div>
-                            <span className="font-label text-label-sm text-light-on-surface-variant tabular-nums">
-                              تلفن: <span dir="ltr">{req.phone}</span> · تاریخ: {req.submittedAtJalali}
-                            </span>
-                          </div>
 
-                          <p className="font-body text-body-md text-light-on-surface-variant">
-                            {req.details || 'بدون توضیحات تکمیلی'} {req.address ? `— نشانی: ${req.address}` : ''}
-                          </p>
+                            <p className="font-body text-body-md text-light-on-surface-variant">
+                              {req.details || 'بدون توضیحات تکمیلی'} {req.address ? `— نشانی: ${req.address}` : ''}
+                            </p>
 
-                          <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm items-center pt-gutter-xs">
-                            <div className="md:col-span-3">
-                              <select
-                                aria-label={`وضعیت پرونده ${req.trackingCode}`}
-                                value={draft.status}
-                                onChange={(e) =>
-                                  setServiceDrafts((prev) => ({
-                                    ...prev,
-                                    [req.trackingCode]: {
-                                      ...draft,
-                                      status: e.target.value as RequestStatus,
-                                    },
-                                  }))
-                                }
-                                className="w-full bg-light-surface border border-light-outline-variant rounded px-gutter-sm py-gutter-xs font-label text-label-sm"
-                              >
-                                <option value="pending">{formatStatusLabel('pending')}</option>
-                                <option value="reviewing">{formatStatusLabel('reviewing')}</option>
-                                <option value="approved">{formatStatusLabel('approved')}</option>
-                              </select>
-                            </div>
-                            <div className="md:col-span-7">
-                              <input
-                                type="text"
-                                aria-label={`یادداشت کارگروه برای ${req.trackingCode}`}
-                                value={draft.unitNote}
-                                onChange={(e) =>
-                                  setServiceDrafts((prev) => ({
-                                    ...prev,
-                                    [req.trackingCode]: { ...draft, unitNote: e.target.value },
-                                  }))
-                                }
-                                className="w-full bg-light-surface border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-body text-body-md"
-                              />
-                            </div>
-                            <div className="md:col-span-2 flex justify-end">
-                              <button
-                                type="button"
-                                disabled={savingServiceCode === req.trackingCode}
-                                onClick={() => handleSaveServiceStatus(req.trackingCode)}
-                                className="w-full bg-light-primary hover:bg-light-primary-container text-light-on-primary px-gutter-md py-gutter-xs rounded font-label text-label-sm font-medium cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                              >
-                                {savingServiceCode === req.trackingCode ? 'در حال ثبت...' : 'ذخیره وضعیت'}
-                              </button>
+                            <div className="grid grid-cols-1 md:grid-cols-12 gap-gutter-sm items-center pt-gutter-xs">
+                              <div className="md:col-span-3">
+                                <select
+                                  aria-label={`وضعیت پرونده ${req.trackingCode}`}
+                                  value={draft.status}
+                                  onChange={(e) =>
+                                    setServiceDrafts((prev) => ({
+                                      ...prev,
+                                      [req.trackingCode]: {
+                                        ...draft,
+                                        status: e.target.value as RequestStatus,
+                                      },
+                                    }))
+                                  }
+                                  className="w-full bg-light-surface border border-light-outline-variant rounded px-gutter-sm py-gutter-xs font-label text-label-sm"
+                                >
+                                  <option value="pending">{formatStatusLabel('pending')}</option>
+                                  <option value="reviewing">{formatStatusLabel('reviewing')}</option>
+                                  <option value="approved">{formatStatusLabel('approved')}</option>
+                                </select>
+                              </div>
+                              <div className="md:col-span-6">
+                                <input
+                                  type="text"
+                                  aria-label={`یادداشت کارگروه برای ${req.trackingCode}`}
+                                  value={draft.unitNote}
+                                  onChange={(e) =>
+                                    setServiceDrafts((prev) => ({
+                                      ...prev,
+                                      [req.trackingCode]: { ...draft, unitNote: e.target.value },
+                                    }))
+                                  }
+                                  className="w-full bg-light-surface border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-body text-body-md"
+                                />
+                              </div>
+                              <div className="md:col-span-3 flex items-center justify-end gap-gutter-xs">
+                                <button
+                                  type="button"
+                                  disabled={savingServiceCode === req.trackingCode || deletingServiceCode === req.trackingCode}
+                                  onClick={() => handleSaveServiceStatus(req.trackingCode)}
+                                  className="flex-1 bg-light-primary hover:bg-light-primary-container text-light-on-primary px-gutter-md py-gutter-xs rounded font-label text-label-sm font-medium cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                >
+                                  {savingServiceCode === req.trackingCode ? 'در حال ثبت...' : 'ذخیره وضعیت'}
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`حذف پرونده ${req.trackingCode}`}
+                                  disabled={deletingServiceCode === req.trackingCode || savingServiceCode === req.trackingCode}
+                                  onClick={() => void handleDeleteServiceRequest(req.trackingCode)}
+                                  className="px-gutter-md py-gutter-xs rounded border border-light-outline-variant hover:border-light-error text-light-error font-label text-label-sm font-medium cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                                >
+                                  {deletingServiceCode === req.trackingCode ? 'حذف...' : 'حذف'}
+                                </button>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </div>
                 </section>
               )}

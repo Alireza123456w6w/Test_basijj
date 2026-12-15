@@ -32,7 +32,7 @@ const SERVICE_CARDS: {
 ];
 
 export function EServicesSection({ onSelectService, lastSubmitted }: EServicesSectionProps) {
-  const [trackingInput, setTrackingInput] = useState(lastSubmitted?.trackingCode ?? 'KNG-1405-1001');
+  const [trackingInput, setTrackingInput] = useState(lastSubmitted?.trackingCode ?? '');
   const [lookupResult, setLookupResult] = useState<ServiceRequestRecord | null>(lastSubmitted);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [isChecking, setIsChecking] = useState(false);
@@ -124,8 +124,8 @@ export function EServicesSection({ onSelectService, lastSubmitted }: EServicesSe
               سامانه پیگیری وضعیت درخواست‌های ثبت‌شده
             </h3>
             <p className="font-body text-body-md text-light-on-surface-variant">
-              کد رهگیری دریافت‌شده هنگام ثبت فرم (مانند{' '}
-              <span className="font-mono text-mono-sm text-light-primary">KNG-1405-1001</span>) را وارد کنید تا آخرین وضعیت بررسی پرونده نمایش داده شود.
+              کد رهگیری اختصاصی دریافت‌شده هنگام ثبت فرم (مانند{' '}
+              <span className="font-mono text-mono-sm text-light-primary" dir="ltr">KNG-1405-XXXXXXXXXX</span>) را وارد کنید تا آخرین وضعیت بررسی پرونده نمایش داده شود.
             </p>
           </div>
 
@@ -139,7 +139,7 @@ export function EServicesSection({ onSelectService, lastSubmitted }: EServicesSe
               dir="ltr"
               value={trackingInput}
               onChange={(e) => setTrackingInput(e.target.value)}
-              placeholder="KNG-1405-1001"
+              placeholder="KNG-1405-XXXXXXXXXX"
               className="flex-1 lg:w-52 bg-light-surface border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-mono text-mono-sm text-light-on-surface focus:outline-none focus:border-light-primary"
             />
             <button

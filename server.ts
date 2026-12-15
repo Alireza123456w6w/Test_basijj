@@ -16,7 +16,8 @@ import {
   SERVICE_METADATA,
   buildHeroSlidesFromNews,
   filterNews,
-  generateTrackingCode,
+  generateRandomTrackingCode,
+  redactPublicServiceRecord,
   sanitizeMediaFilename,
   validateAudioTrackInput,
   validateNewsInput,
@@ -358,8 +359,12 @@ async function createServer() {
     }
 
     const store = loadStore();
-    const trackingCode = generateTrackingCode(store.sequence, '1405');
-    store.sequence += 1;
+    let trackingCode = generateRandomTrackingCode('1405');
+    for (let i = 0; i < 5; i++) {
+      const exists = store.requests.some((r) => r.trackingCode.toUpperCase() === trackingCode);
+      if (!exists) break;
+      trackingCode = generateRandomTrackingCode('1405');
+    }
 
     const meta = SERVICE_METADATA[validation.sanitized.serviceType];
     const created: ServiceRequestRecord = {
@@ -387,7 +392,7 @@ async function createServer() {
       }
     }
 
-    res.status(201).json({ item: created });
+    res.status(201).json({ item: redactPublicServiceRecord(created) });
   });
 
   app.get('/api/services/:trackingCode', (req, res) => {
@@ -398,7 +403,7 @@ async function createServer() {
       res.status(404).json({ error: 'درخواستی با این کد رهگیری یافت نشد.' });
       return;
     }
-    res.json({ item: found });
+    res.json({ item: redactPublicServiceRecord(found) });
   });
 
   // ==================== ADMIN SECURITY & AUTH ====================
@@ -950,6 +955,20 @@ async function createServer() {
     recordAudit(store, 'به‌روزرسانی وضعیت پرونده', `${code} → ${status}`);
     saveStore(store);
     res.json({ item: updated });
+  });
+
+  app.delete('/api/admin/services/:trackingCode', requireAdminMiddleware, (req, res) => {
+    const code = decodeURIComponent(req.params.trackingCode).trim().toUpperCase();
+    const store = loadStore();
+    const exists = store.requests.some((r) => r.trackingCode.toUpperCase() === code);
+    if (!exists) {
+      res.status(404).json({ error: 'درخواست مورد نظر یافت نشد.' });
+      return;
+    }
+    store.requests = store.requests.filter((r) => r.trackingCode.toUpperCase() !== code);
+    recordAudit(store, 'حذف درخواست پیگیری', `کد رهگیری: ${code}`);
+    saveStore(store);
+    res.json({ ok: true });
   });
 
   app.put('/api/admin/settings', requireAdminMiddleware, (req, res) => {

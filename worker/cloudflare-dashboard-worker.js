@@ -144,10 +144,29 @@ function validateServiceSubmission(input) {
     }
   };
 }
-function generateTrackingCode(sequenceNumber, jalaliYear = "1405") {
+var TRACKING_ALPHABET = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+function generateRandomTrackingCode(jalaliYear = "1405") {
   const cleanYear = normalizeDigits(jalaliYear).replace(/\D/g, "").slice(0, 4) || "1405";
-  const padded = String(Math.max(1, Math.floor(sequenceNumber))).padStart(4, "0");
-  return `KNG-${cleanYear}-${padded}`;
+  const bytes = new Uint8Array(10);
+  globalThis.crypto.getRandomValues(bytes);
+  let suffix = "";
+  for (let i = 0; i < bytes.length; i++) {
+    suffix += TRACKING_ALPHABET[bytes[i] % TRACKING_ALPHABET.length];
+  }
+  return `KNG-${cleanYear}-${suffix}`;
+}
+function redactPublicServiceRecord(record) {
+  return {
+    trackingCode: record.trackingCode,
+    serviceType: record.serviceType,
+    fullName: record.fullName,
+    phone: "",
+    details: "",
+    status: record.status,
+    submittedAtJalali: record.submittedAtJalali,
+    createdAtIso: record.createdAtIso,
+    unitNote: record.unitNote
+  };
 }
 function isSafeAssetOrHttpUrl(rawUrl) {
   const trimmed = rawUrl.trim();
@@ -1535,7 +1554,6 @@ var memoryAuth = {
   revokedJtis: []
 };
 var ephemeralSigningSecret = "";
-var memorySequence = 1003;
 function publicCorsHeaders(request, env) {
   const origin = request.headers.get("Origin")?.trim().replace(/\/+$/, "") ?? "";
   const allowlist = getAllowedAdminOrigins(env);
@@ -1883,28 +1901,16 @@ async function ensureNoticesSeededInDb(env) {
   }
 }
 async function saveServiceRequest(env, input) {
-  let nextSeq = memorySequence++;
-  if (env.DB) {
-    const row = await env.DB.prepare(
-      `SELECT MAX(CAST(SUBSTR(tracking_code, 10) AS INTEGER)) AS max_seq
-       FROM service_requests
-       WHERE tracking_code LIKE 'KNG-1405-%'`
-    ).first();
-    const dbMax = row?.max_seq !== null && row?.max_seq !== void 0 ? Number(row.max_seq) : 1002;
-    if (Number.isFinite(dbMax)) {
-      nextSeq = Math.max(1003, dbMax + 1);
-      memorySequence = Math.max(memorySequence, nextSeq + 1);
-    }
-  } else if (env.PORTAL_KV) {
-    const rawCounter = await env.PORTAL_KV.get("service_sequence");
-    const parsed = rawCounter ? Number(rawCounter) : 1003;
-    nextSeq = Number.isFinite(parsed) && parsed >= 1003 ? parsed : 1003;
-    await env.PORTAL_KV.put("service_sequence", String(nextSeq + 1));
+  let trackingCode = generateRandomTrackingCode("1405");
+  for (let i = 0; i < 5; i++) {
+    const existing = await findServiceRequest(env, trackingCode);
+    if (!existing) break;
+    trackingCode = generateRandomTrackingCode("1405");
   }
   const meta = SERVICE_METADATA[input.serviceType];
   const record = {
     ...input,
-    trackingCode: generateTrackingCode(nextSeq, "1405"),
+    trackingCode,
     status: "pending",
     submittedAtJalali: "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
     createdAtIso: (/* @__PURE__ */ new Date()).toISOString(),
@@ -1943,22 +1949,20 @@ async function listServiceRequests(env) {
         `SELECT tracking_code, service_type, full_name, phone, national_id, age_group, address, details, status, submitted_at_jalali, created_at_iso, unit_note
          FROM service_requests ORDER BY created_at_iso DESC LIMIT 100`
       ).all();
-      if (res.results.length) {
-        return res.results.map((row) => ({
-          trackingCode: String(row.tracking_code),
-          serviceType: String(row.service_type),
-          fullName: String(row.full_name),
-          phone: String(row.phone),
-          nationalId: row.national_id ? String(row.national_id) : void 0,
-          ageGroup: row.age_group ? String(row.age_group) : void 0,
-          address: row.address ? String(row.address) : void 0,
-          details: String(row.details ?? ""),
-          status: String(row.status),
-          submittedAtJalali: String(row.submitted_at_jalali),
-          createdAtIso: String(row.created_at_iso),
-          unitNote: String(row.unit_note)
-        }));
-      }
+      return res.results.map((row) => ({
+        trackingCode: String(row.tracking_code),
+        serviceType: String(row.service_type),
+        fullName: String(row.full_name),
+        phone: String(row.phone),
+        nationalId: row.national_id ? String(row.national_id) : void 0,
+        ageGroup: row.age_group ? String(row.age_group) : void 0,
+        address: row.address ? String(row.address) : void 0,
+        details: String(row.details ?? ""),
+        status: String(row.status),
+        submittedAtJalali: String(row.submitted_at_jalali),
+        createdAtIso: String(row.created_at_iso),
+        unitNote: String(row.unit_note)
+      }));
     } catch {
     }
   }
@@ -1988,6 +1992,7 @@ async function findServiceRequest(env, trackingCode) {
         unitNote: String(row.unit_note)
       };
     }
+    return null;
   }
   if (env.PORTAL_KV) {
     const raw = await env.PORTAL_KV.get(`req:${key}`);
@@ -2288,7 +2293,7 @@ var index_default = {
         );
       }
       const created = await saveServiceRequest(env, validation.sanitized);
-      return jsonResponse({ item: created }, 201, pubHeaders);
+      return jsonResponse({ item: redactPublicServiceRecord(created) }, 201, pubHeaders);
     }
     if (request.method === "GET" && path.startsWith("/api/services/")) {
       const code = decodeURIComponent(path.replace("/api/services/", "")).trim();
@@ -2296,7 +2301,7 @@ var index_default = {
       if (!found) {
         return jsonResponse({ error: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A\u06CC \u0628\u0627 \u0627\u06CC\u0646 \u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." }, 404, pubHeaders);
       }
-      return jsonResponse({ item: found }, 200, pubHeaders);
+      return jsonResponse({ item: redactPublicServiceRecord(found) }, 200, pubHeaders);
     }
     if (request.method === "GET" && path === "/api/admin/status") {
       if (!isOriginAllowedForAdmin(request, env)) {
@@ -3024,6 +3029,27 @@ var index_default = {
       memoryRequests.set(code, updated);
       await appendAuditLog(env, "\u0628\u0647\u200C\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0648\u0636\u0639\u06CC\u062A \u067E\u0631\u0648\u0646\u062F\u0647", `${code} \u2192 ${updated.status}`);
       return jsonResponse({ item: updated }, 200, admHeaders);
+    }
+    if (request.method === "DELETE" && path.startsWith("/api/admin/services/")) {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      const code = decodeURIComponent(path.replace("/api/admin/services/", "")).trim().toUpperCase();
+      if (!code) {
+        return jsonResponse({ error: "\u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." }, 400, admHeaders);
+      }
+      const existing = await findServiceRequest(env, code);
+      if (!existing) {
+        return jsonResponse({ error: "\u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." }, 404, admHeaders);
+      }
+      if (env.DB) {
+        await env.DB.prepare("DELETE FROM service_requests WHERE UPPER(tracking_code) = ?").bind(code).run();
+      }
+      if (env.PORTAL_KV) {
+        await env.PORTAL_KV.delete(`req:${code}`);
+      }
+      memoryRequests.delete(code);
+      await appendAuditLog(env, "\u062D\u0630\u0641 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u067E\u06CC\u06AF\u06CC\u0631\u06CC", `\u06A9\u062F \u0631\u0647\u06AF\u06CC\u0631\u06CC: ${code}`);
+      return jsonResponse({ ok: true }, 200, admHeaders);
     }
     if (request.method === "PUT" && path === "/api/admin/settings") {
       const auth = await requireAdmin(request, env);
