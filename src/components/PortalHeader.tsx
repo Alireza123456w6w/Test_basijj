@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Headset, Lock, Menu, Search, X } from 'lucide-react';
-import { PORTAL_IMAGES, type PortalSettings } from '../utils/portalLogic';
+import { PORTAL_IMAGES, getActiveDomesticMessengers, type PortalSettings } from '../utils/portalLogic';
 import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
 
@@ -83,30 +83,38 @@ export function PortalHeader({
           </div>
 
           <div className="flex items-center gap-gutter-sm sm:gap-gutter-md">
-            <span className="font-label text-label-sm text-light-on-primary/90 hidden sm:inline">
-              شبکه‌های رسمی:
-            </span>
-            <nav aria-label="شبکه‌های اجتماعی رسمی" className="flex items-center gap-gutter-sm">
-              {(['ایتا', 'بله', 'ویراستی', 'آپارات'] as const).map((channel, index) => (
-                <span key={channel} className="inline-flex items-center gap-gutter-sm">
-                  {index > 0 && (
-                    <span className="text-light-on-primary/40" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onOpenChannels}
-                    className="font-label text-label-sm hover:text-gold-accent transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-accent"
-                  >
-                    {channel}
-                  </button>
-                </span>
-              ))}
-            </nav>
-            <span className="text-light-on-primary/40" aria-hidden="true">
-              |
-            </span>
+            {(() => {
+              const activeMessengers = getActiveDomesticMessengers(settings);
+              if (activeMessengers.length === 0) return null;
+              return (
+                <>
+                  <span className="font-label text-label-sm text-light-on-primary/90 hidden sm:inline">
+                    شبکه‌های رسمی:
+                  </span>
+                  <nav aria-label="شبکه‌های اجتماعی رسمی" className="flex flex-wrap items-center gap-gutter-sm">
+                    {activeMessengers.map((channel, index) => (
+                      <span key={channel.key} className="inline-flex items-center gap-gutter-sm">
+                        {index > 0 && (
+                          <span className="text-light-on-primary/40" aria-hidden="true">
+                            ·
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={onOpenChannels}
+                          className="font-label text-label-sm hover:text-gold-accent transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-accent"
+                        >
+                          {channel.shortName}
+                        </button>
+                      </span>
+                    ))}
+                  </nav>
+                  <span className="text-light-on-primary/40" aria-hidden="true">
+                    |
+                  </span>
+                </>
+              );
+            })()}
             <button
               type="button"
               onClick={onOpenAdmin}

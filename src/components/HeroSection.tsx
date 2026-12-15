@@ -60,6 +60,7 @@ export function HeroSection({
             <img
               src={resolveAssetUrl(slide.img)}
               alt={slide.alt}
+              referrerPolicy="no-referrer"
               className="w-full h-full object-cover"
             />
           </div>

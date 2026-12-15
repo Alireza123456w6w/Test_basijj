@@ -1,5 +1,5 @@
 import { AtSign, Lock, MapPin, Phone } from 'lucide-react';
-import { PORTAL_IMAGES, type PortalSettings } from '../utils/portalLogic';
+import { PORTAL_IMAGES, getFooterMessengerInfo, type PortalSettings } from '../utils/portalLogic';
 import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
 
@@ -169,17 +169,24 @@ export function PortalFooter({
               <Phone className="w-4 h-4 text-gold-accent shrink-0" aria-hidden="true" />
               <span dir="ltr">{settings.phone}</span>
             </li>
-            <li className="flex items-center gap-gutter-xs">
-              <AtSign className="w-4 h-4 text-gold-accent shrink-0" aria-hidden="true" />
-              <button
-                type="button"
-                onClick={onOpenChannels}
-                className="font-mono text-mono-sm hover:text-gold-accent cursor-pointer text-left"
-                dir="ltr"
-              >
-                {settings.eitaaDisplay}
-              </button>
-            </li>
+            {(() => {
+              const footerMessenger = getFooterMessengerInfo(settings);
+              if (!footerMessenger) return null;
+              return (
+                <li className="flex items-center gap-gutter-xs">
+                  <AtSign className="w-4 h-4 text-gold-accent shrink-0" aria-hidden="true" />
+                  <button
+                    type="button"
+                    onClick={onOpenChannels}
+                    title={footerMessenger.label}
+                    className="font-mono text-mono-sm hover:text-gold-accent cursor-pointer text-left"
+                    dir="ltr"
+                  >
+                    {footerMessenger.displayHandle}
+                  </button>
+                </li>
+              );
+            })()}
           </ul>
         </div>
       </div>
@@ -187,13 +194,13 @@ export function PortalFooter({
       <div className="bg-light-primary-container border-t border-light-primary">
         <div className="max-w-7xl mx-auto px-gutter-md sm:px-gutter-lg py-gutter-sm flex flex-wrap items-center justify-between gap-gutter-md">
           <p className="font-label text-label-sm text-light-on-primary-container">
-            کلیه حقوق مادی و معنوی این درگاه متعلق به {settings.siteTitle} می‌باشد.
+            کلیه حقوق مادی و معنوی این درگاه متعلق به {settings.siteTitle} می‌باشد.{' '}
             <span
-              className="text-light-on-primary-container/40 hover:text-light-on-primary-container/90 transition-colors select-none"
+              title="سازنده: W6W"
+              className="ms-2 font-mono text-[10px] text-light-on-primary/20 hover:text-light-on-primary/65 transition-colors select-none"
               dir="ltr"
-              title="طراح و سازنده درگاه"
             >
-              {'\u00A0'}· W6W
+              W6W
             </span>
           </p>
           <div className="flex items-center gap-gutter-md">

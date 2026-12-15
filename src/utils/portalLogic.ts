@@ -36,6 +36,7 @@ export interface NoticeItem {
   schedule: string;
   actionServiceType?: ServiceType;
   actionLabel?: string;
+  hidden?: boolean;
 }
 
 export interface NewsArticle {
@@ -51,6 +52,8 @@ export interface NewsArticle {
   img: string;
   alt: string;
   caption: string;
+  hidden?: boolean;
+  pinned?: boolean;
 }
 
 export interface PhotoGalleryItem {
@@ -76,6 +79,7 @@ export interface VideoReportItem {
   summary: string;
   thumbnail: string;
   alt: string;
+  aparatUrl?: string;
   chapters: { time: string; label: string }[];
   transcript: string;
 }
@@ -135,10 +139,35 @@ export interface PortalSettings {
   eitaaDisplay: string;
   eitaaHandle: string;
   baleHandle: string;
+  rubikaHandle: string;
+  soroushHandle: string;
+  igapHandle: string;
+  gapHandle: string;
+  shadHandle: string;
   virastyHandle: string;
   aparatHandle: string;
   updatedDateJalali: string;
   featuredNewsIds: string[];
+  // Maintenance & Granular Site Management
+  maintenanceMode: boolean;
+  maintenanceTitle: string;
+  maintenanceMessage: string;
+  maintenanceEta: string;
+  showHero: boolean;
+  showNotices: boolean;
+  showNews: boolean;
+  showMultimedia: boolean;
+  showServices: boolean;
+  // Admin Security Policy
+  maxFailedAttempts: number;
+  ipBanMinutes: number;
+}
+
+export interface MultimediaDataset {
+  photos: PhotoGalleryItem[];
+  videos: VideoReportItem[];
+  audio: AudioTrackItem[];
+  publications: PublicationItem[];
 }
 
 export interface NewsArticleInput {
@@ -154,6 +183,8 @@ export interface NewsArticleInput {
   img: string;
   alt: string;
   caption: string;
+  hidden?: boolean;
+  pinned?: boolean;
 }
 
 export interface NoticeInput {
@@ -167,6 +198,7 @@ export interface NoticeInput {
   schedule: string;
   actionServiceType?: ServiceType;
   actionLabel?: string;
+  hidden?: boolean;
 }
 
 export interface AdminAuditEntry {
@@ -489,6 +521,8 @@ export function validateNewsInput(
       img,
       alt,
       caption,
+      hidden: Boolean(input.hidden),
+      pinned: Boolean(input.pinned),
     },
   };
 }
@@ -543,6 +577,7 @@ export function validateNoticeInput(
       schedule,
       actionServiceType,
       actionLabel: actionServiceType ? (input.actionLabel ?? '').trim() || 'ثبت در میز خدمات' : undefined,
+      hidden: Boolean(input.hidden),
     },
   };
 }
@@ -573,6 +608,15 @@ export function validatePortalSettings(
     errors.address = 'نشانی پایگاه معتبر وارد نمایید.';
   }
 
+  const maintenanceTitle = (input.maintenanceTitle ?? fallback.maintenanceTitle).trim() || fallback.maintenanceTitle;
+  const maintenanceMessage = (input.maintenanceMessage ?? fallback.maintenanceMessage).trim() || fallback.maintenanceMessage;
+  if (maintenanceTitle.length > 140) {
+    errors.maintenanceTitle = 'تیتر حالت بروزرسانی نباید بیش از ۱۴۰ کاراکتر باشد.';
+  }
+  if (maintenanceMessage.length > 600) {
+    errors.maintenanceMessage = 'متن پیام بروزرسانی نباید بیش از ۶۰۰ کاراکتر باشد.';
+  }
+
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
@@ -580,6 +624,20 @@ export function validatePortalSettings(
   const featuredNewsIds = Array.isArray(input.featuredNewsIds)
     ? input.featuredNewsIds.map((id) => String(id).trim()).filter(Boolean).slice(0, 5)
     : fallback.featuredNewsIds;
+
+  const maxFailedAttempts = Math.max(2, Math.min(10, Math.round(Number(input.maxFailedAttempts ?? fallback.maxFailedAttempts) || 3)));
+  const ipBanMinutes = Math.max(5, Math.min(1440, Math.round(Number(input.ipBanMinutes ?? fallback.ipBanMinutes) || 30)));
+
+  const trimHandle = (incoming: unknown, prev: string) =>
+    incoming !== undefined ? String(incoming).trim().slice(0, 120) : prev;
+
+  const nextEitaaHandle = trimHandle(input.eitaaHandle, fallback.eitaaHandle);
+  const nextEitaaDisplay =
+    input.eitaaDisplay !== undefined
+      ? String(input.eitaaDisplay).trim().slice(0, 120)
+      : nextEitaaHandle === fallback.eitaaHandle
+        ? fallback.eitaaDisplay
+        : nextEitaaHandle;
 
   return {
     valid: true,
@@ -592,26 +650,353 @@ export function validatePortalSettings(
       footerDescription: (input.footerDescription ?? fallback.footerDescription).trim() || fallback.footerDescription,
       address,
       phone,
-      eitaaDisplay: (input.eitaaDisplay ?? fallback.eitaaDisplay).trim() || fallback.eitaaDisplay,
-      eitaaHandle: (input.eitaaHandle ?? fallback.eitaaHandle).trim() || fallback.eitaaHandle,
-      baleHandle: (input.baleHandle ?? fallback.baleHandle).trim() || fallback.baleHandle,
-      virastyHandle: (input.virastyHandle ?? fallback.virastyHandle).trim() || fallback.virastyHandle,
-      aparatHandle: (input.aparatHandle ?? fallback.aparatHandle).trim() || fallback.aparatHandle,
+      eitaaDisplay: nextEitaaDisplay,
+      eitaaHandle: nextEitaaHandle,
+      baleHandle: trimHandle(input.baleHandle, fallback.baleHandle),
+      rubikaHandle: trimHandle(input.rubikaHandle, fallback.rubikaHandle),
+      soroushHandle: trimHandle(input.soroushHandle, fallback.soroushHandle),
+      igapHandle: trimHandle(input.igapHandle, fallback.igapHandle),
+      gapHandle: trimHandle(input.gapHandle, fallback.gapHandle),
+      shadHandle: trimHandle(input.shadHandle, fallback.shadHandle),
+      virastyHandle: trimHandle(input.virastyHandle, fallback.virastyHandle),
+      aparatHandle: trimHandle(input.aparatHandle, fallback.aparatHandle),
       updatedDateJalali: (input.updatedDateJalali ?? fallback.updatedDateJalali).trim() || fallback.updatedDateJalali,
       featuredNewsIds,
+      maintenanceMode: Boolean(input.maintenanceMode),
+      maintenanceTitle,
+      maintenanceMessage,
+      maintenanceEta: (input.maintenanceEta ?? fallback.maintenanceEta).trim() || fallback.maintenanceEta,
+      showHero: input.showHero !== undefined ? Boolean(input.showHero) : fallback.showHero,
+      showNotices: input.showNotices !== undefined ? Boolean(input.showNotices) : fallback.showNotices,
+      showNews: input.showNews !== undefined ? Boolean(input.showNews) : fallback.showNews,
+      showMultimedia: input.showMultimedia !== undefined ? Boolean(input.showMultimedia) : fallback.showMultimedia,
+      showServices: input.showServices !== undefined ? Boolean(input.showServices) : fallback.showServices,
+      maxFailedAttempts,
+      ipBanMinutes,
+    },
+  };
+}
+
+export type DomesticMessengerKey =
+  | 'eitaaHandle'
+  | 'baleHandle'
+  | 'rubikaHandle'
+  | 'soroushHandle'
+  | 'igapHandle'
+  | 'gapHandle'
+  | 'shadHandle'
+  | 'virastyHandle'
+  | 'aparatHandle';
+
+export interface DomesticMessengerConfig {
+  key: DomesticMessengerKey;
+  shortName: string;
+  name: string;
+  desc: string;
+  placeholder: string;
+}
+
+export interface DomesticMessengerItem extends DomesticMessengerConfig {
+  handle: string;
+}
+
+export const DOMESTIC_MESSENGERS_CATALOG: DomesticMessengerConfig[] = [
+  {
+    key: 'eitaaHandle',
+    shortName: 'ایتا',
+    name: 'پیام‌رسان ایتا',
+    desc: 'کانال رسمی اخبار و اطلاعیه‌های فوری پایگاه',
+    placeholder: '@basij_dastgheib_kangavar',
+  },
+  {
+    key: 'baleHandle',
+    shortName: 'بله',
+    name: 'پیام‌رسان بله',
+    desc: 'بازوی ثبت‌نام حلقه‌های صالحین و کمک‌های مومنانه',
+    placeholder: '@dastgheib_kangavar_bot',
+  },
+  {
+    key: 'rubikaHandle',
+    shortName: 'روبیکا',
+    name: 'پیام‌رسان روبیکا',
+    desc: 'صفحه و کانال رسمی اطلاع‌رسانی و گزارش‌های محله',
+    placeholder: '@basij_dastgheib_kangavar',
+  },
+  {
+    key: 'soroushHandle',
+    shortName: 'سروش‌پلاس',
+    name: 'پیام‌رسان سروش‌پلاس',
+    desc: 'کانال رسمی اخبار و برنامه‌های فرهنگی پایگاه',
+    placeholder: '@basij_dastgheib',
+  },
+  {
+    key: 'igapHandle',
+    shortName: 'آی‌گپ',
+    name: 'پیام‌رسان آی‌گپ',
+    desc: 'درگاه ارتباطی و اطلاع‌رسانی سریع در آی‌گپ',
+    placeholder: '@basij_dastgheib',
+  },
+  {
+    key: 'gapHandle',
+    shortName: 'گپ',
+    name: 'پیام‌رسان گپ',
+    desc: 'کانال رسمی اطلاع‌رسانی پایگاه در پیام‌رسان گپ',
+    placeholder: '@basij_dastgheib',
+  },
+  {
+    key: 'shadHandle',
+    shortName: 'شاد',
+    name: 'شبکه آموزشی شاد',
+    desc: 'کانال ویژه نوجوانان، دانش‌آموزان و حلقه‌های صالحین',
+    placeholder: '@salehin_dastgheib',
+  },
+  {
+    key: 'virastyHandle',
+    shortName: 'ویراستی',
+    name: 'شبکه اجتماعی ویراستی',
+    desc: 'بازنشر مواضع فرهنگی و یادداشت‌های بصیرتی',
+    placeholder: '@basij_kangavar',
+  },
+  {
+    key: 'aparatHandle',
+    shortName: 'آپارات',
+    name: 'پایگاه ویدیویی آپارات',
+    desc: 'آرشیو مستندها، نماهنگ‌ها و یادواره شهدای محله',
+    placeholder: 'aparat.com/dastgheib_kangavar',
+  },
+];
+
+export function getActiveDomesticMessengers(settings: PortalSettings): DomesticMessengerItem[] {
+  return DOMESTIC_MESSENGERS_CATALOG.map((item) => ({
+    ...item,
+    handle: String(settings[item.key] ?? '').trim(),
+  })).filter((item) => item.handle.length > 0);
+}
+
+export function getFooterMessengerInfo(
+  settings: PortalSettings
+): { label: string; displayHandle: string } | null {
+  const eitaa = String(settings.eitaaHandle ?? '').trim();
+  if (eitaa) {
+    const customDisplay = String(settings.eitaaDisplay ?? '').trim();
+    const displayHandle =
+      eitaa === INITIAL_PORTAL_SETTINGS.eitaaHandle && customDisplay ? customDisplay : eitaa;
+    return { label: 'پیام‌رسان ایتا', displayHandle };
+  }
+
+  const active = getActiveDomesticMessengers(settings);
+  if (active.length === 0) return null;
+
+  const first = active[0];
+  return {
+    label: first.name,
+    displayHandle: `${first.handle} (${first.shortName})`,
+  };
+}
+
+export function validatePhotoGalleryInput(
+  input: Partial<PhotoGalleryItem>
+): { valid: true; sanitized: PhotoGalleryItem } | { valid: false; error: string } {
+  const title = (input.title ?? '').trim();
+  if (title.length < 4 || title.length > 180) {
+    return { valid: false, error: 'عنوان گزارش تصویری باید بین ۴ تا ۱۸۰ کاراکتر باشد.' };
+  }
+  const coverImg = (input.coverImg ?? '').trim() || PORTAL_IMAGES.jehadiAid;
+  if (!isSafeAssetOrHttpUrl(coverImg)) {
+    return { valid: false, error: 'نشانی تصویر جلد معتبر نیست.' };
+  }
+  const framesRaw = Array.isArray(input.frames) && input.frames.length > 0
+    ? input.frames
+    : [{ img: coverImg, caption: title }];
+  const frames = framesRaw
+    .map((f) => ({ img: String(f.img || coverImg).trim(), caption: String(f.caption || title).trim() }))
+    .filter((f) => isSafeAssetOrHttpUrl(f.img));
+  if (frames.length === 0) {
+    return { valid: false, error: 'حداقل یک تصویر معتبر برای گالری لازم است.' };
+  }
+  return {
+    valid: true,
+    sanitized: {
+      id: (input.id ?? '').trim() || `photo-${Date.now()}`,
+      date: (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴',
+      photoCount: Math.max(frames.length, Number(input.photoCount) || frames.length),
+      title,
+      photographer: (input.photographer ?? '').trim() || 'واحد رسانه پایگاه کنگاور',
+      coverImg,
+      alt: (input.alt ?? '').trim() || title,
+      frames,
+    },
+  };
+}
+
+export type ParsedVideoSource =
+  | { kind: 'aparat'; videoId: string; embedUrl: string; watchUrl: string }
+  | { kind: 'direct_video'; src: string };
+
+export function parseVideoSource(rawInput: string): ParsedVideoSource | null {
+  let candidate = String(rawInput ?? '').trim();
+  if (!candidate) return null;
+
+  // Support pasting an entire <iframe> embed snippet from Aparat
+  const iframeSrcMatch = candidate.match(/src=["']([^"']+)["']/i);
+  if (iframeSrcMatch?.[1]) {
+    candidate = iframeSrcMatch[1].trim();
+  }
+
+  if (/^(javascript|data|vbscript):/i.test(candidate)) {
+    return null;
+  }
+
+  if (/^(?:www\.)?aparat\.com\//i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+
+  if (candidate.startsWith('/') && !candidate.startsWith('//')) {
+    return isSafeAssetOrHttpUrl(candidate) ? { kind: 'direct_video', src: candidate } : null;
+  }
+
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null;
+    }
+
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'aparat.com' || host.endsWith('.aparat.com')) {
+      const patterns = [
+        /^\/v\/([a-zA-Z0-9_-]{3,32})(?:\/.*)?$/,
+        /^\/embed\/([a-zA-Z0-9_-]{3,32})(?:\/.*)?$/,
+        /^\/video\/video\/embed\/videohash\/([a-zA-Z0-9_-]{3,32})(?:\/.*)?$/i,
+      ];
+      for (const rx of patterns) {
+        const match = parsed.pathname.match(rx);
+        if (match?.[1]) {
+          const videoId = match[1];
+          return {
+            kind: 'aparat',
+            videoId,
+            embedUrl: `https://www.aparat.com/video/video/embed/videohash/${videoId}/vt/frame`,
+            watchUrl: `https://www.aparat.com/v/${videoId}`,
+          };
+        }
+      }
+      return null;
+    }
+
+    return { kind: 'direct_video', src: parsed.toString() };
+  } catch {
+    return null;
+  }
+}
+
+export function validateVideoReportInput(
+  input: Partial<VideoReportItem>
+): { valid: true; sanitized: VideoReportItem } | { valid: false; error: string } {
+  const title = (input.title ?? '').trim();
+  if (title.length < 4 || title.length > 180) {
+    return { valid: false, error: 'عنوان گزارش ویدیویی باید بین ۴ تا ۱۸۰ کاراکتر باشد.' };
+  }
+  const thumbnail = (input.thumbnail ?? '').trim() || PORTAL_IMAGES.heroCommemoration;
+  if (!isSafeAssetOrHttpUrl(thumbnail)) {
+    return { valid: false, error: 'نشانی تصویر بندانگشتی معتبر نیست.' };
+  }
+
+  const rawVideoUrl = (input.aparatUrl ?? '').trim();
+  let normalizedVideoUrl: string | undefined;
+  if (rawVideoUrl) {
+    const parsed = parseVideoSource(rawVideoUrl);
+    if (!parsed) {
+      return { valid: false, error: 'لینک ویدیوی آپارات یا نشانی مستقیم ویدیو معتبر نیست.' };
+    }
+    normalizedVideoUrl = parsed.kind === 'aparat' ? parsed.watchUrl : parsed.src;
+  }
+
+  const summary = (input.summary ?? '').trim() || title;
+  return {
+    valid: true,
+    sanitized: {
+      id: (input.id ?? '').trim() || `video-${Date.now()}`,
+      kindLabel: (input.kindLabel ?? '').trim() || 'گزارش خبری',
+      duration: (input.duration ?? '').trim() || '۰۵:۰۰',
+      date: (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴',
+      title,
+      summary,
+      thumbnail,
+      alt: (input.alt ?? '').trim() || title,
+      aparatUrl: normalizedVideoUrl,
+      chapters: Array.isArray(input.chapters) && input.chapters.length > 0
+        ? input.chapters.map((c) => ({ time: String(c.time || '۰۰:۰۰'), label: String(c.label || title) }))
+        : [{ time: '۰۰:۰۰', label: title }],
+      transcript: (input.transcript ?? '').trim() || summary,
+    },
+  };
+}
+
+export function validateAudioTrackInput(
+  input: Partial<AudioTrackItem>
+): { valid: true; sanitized: AudioTrackItem } | { valid: false; error: string } {
+  const title = (input.title ?? '').trim();
+  if (title.length < 4 || title.length > 180) {
+    return { valid: false, error: 'عنوان فایل صوتی باید بین ۴ تا ۱۸۰ کاراکتر باشد.' };
+  }
+  return {
+    valid: true,
+    sanitized: {
+      id: (input.id ?? '').trim() || `audio-${Date.now()}`,
+      icon: input.icon === 'mic' ? 'mic' : 'headphones',
+      title,
+      duration: (input.duration ?? '').trim() || '۰۵:۰۰',
+      durationSeconds: Math.max(30, Math.min(7200, Math.round(Number(input.durationSeconds) || 300))),
+      date: (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴',
+      speaker: (input.speaker ?? '').trim() || 'واحد فرهنگی پایگاه شهید دستغیب',
+      description: (input.description ?? '').trim() || title,
+      baseFreqHz: Number(input.baseFreqHz) || 260,
+    },
+  };
+}
+
+export function validatePublicationInput(
+  input: Partial<PublicationItem>
+): { valid: true; sanitized: PublicationItem } | { valid: false; error: string } {
+  const title = (input.title ?? '').trim();
+  if (title.length < 3 || title.length > 150) {
+    return { valid: false, error: 'عنوان نشریه باید بین ۳ تا ۱۵۰ کاراکتر باشد.' };
+  }
+  const coverImg = (input.coverImg ?? '').trim() || PORTAL_IMAGES.pubCover;
+  if (!isSafeAssetOrHttpUrl(coverImg)) {
+    return { valid: false, error: 'نشانی تصویر جلد نشریه معتبر نیست.' };
+  }
+  const id = (input.id ?? '').trim() || `pub-${Date.now()}`;
+  const rawHighlights = Array.isArray(input.highlights)
+    ? input.highlights.map((h) => String(h).trim()).filter(Boolean)
+    : [];
+  return {
+    valid: true,
+    sanitized: {
+      id,
+      issueLabel: (input.issueLabel ?? '').trim() || 'شماره ویژه ۱۴۰۵',
+      title,
+      subtitle: (input.subtitle ?? '').trim() || 'ویژه‌نامه پایگاه مقاومت بسیج شهید دستغیب',
+      pages: Math.max(1, Math.min(500, Math.round(Number(input.pages) || 12))),
+      fileSizeKb: Math.max(10, Math.min(50000, Math.round(Number(input.fileSizeKb) || 350))),
+      coverImg,
+      alt: (input.alt ?? '').trim() || title,
+      highlights: rawHighlights.length > 0 ? rawHighlights : [title],
+      pdfFileName: sanitizeMediaFilename((input.pdfFileName ?? '').trim() || `${id}.pdf`) || `${id}.pdf`,
     },
   };
 }
 
 export function buildHeroSlidesFromNews(news: NewsArticle[], featuredNewsIds: string[] = []): HeroSlide[] {
+  const visibleNews = news.filter((n) => !n.hidden);
   const chosen: NewsArticle[] = [];
   for (const id of featuredNewsIds) {
-    const match = news.find((n) => n.id === id);
+    const match = visibleNews.find((n) => n.id === id);
     if (match && !chosen.some((c) => c.id === match.id)) {
       chosen.push(match);
     }
   }
-  for (const article of news) {
+  for (const article of visibleNews) {
     if (chosen.length >= 3) break;
     if (!chosen.some((c) => c.id === article.id)) {
       chosen.push(article);
@@ -1044,9 +1429,26 @@ export const INITIAL_PORTAL_SETTINGS: PortalSettings = {
   eitaaDisplay: 'basij_dastgheib_kangavar@eitaa',
   eitaaHandle: '@basij_dastgheib_kangavar',
   baleHandle: '@dastgheib_kangavar_bot',
+  rubikaHandle: '',
+  soroushHandle: '',
+  igapHandle: '',
+  gapHandle: '',
+  shadHandle: '',
   virastyHandle: '@basij_kangavar',
   aparatHandle: 'aparat.com/dastgheib_kangavar',
   updatedDateJalali: '۱۴۰۵/۰۹/۲۴',
   featuredNewsIds: ['news-0', 'news-1', 'news-2'],
+  maintenanceMode: false,
+  maintenanceTitle: 'درگاه پایگاه در حال بروزرسانی و ارتقای فنی است',
+  maintenanceMessage:
+    'ضمن پوزش از اهالی محترم محله، بخش‌های فنی و خدماتی درگاه پایگاه مقاومت بسیج شهید دستغیب کنگاور در حال بروزرسانی است و به‌زودی با امکانات جدید در دسترس خواهد بود.',
+  maintenanceEta: 'زمان تقریبی بازگشت: تا ساعاتی دیگر',
+  showHero: true,
+  showNotices: true,
+  showNews: true,
+  showMultimedia: true,
+  showServices: true,
+  maxFailedAttempts: 3,
+  ipBanMinutes: 30,
 };
 

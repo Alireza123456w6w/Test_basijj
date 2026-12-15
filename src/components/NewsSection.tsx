@@ -120,6 +120,7 @@ export function NewsSection({
               <img
                 src={resolveAssetUrl(article.img)}
                 alt={article.alt}
+                referrerPolicy="no-referrer"
                 className="aspect-video w-full object-cover border-b border-light-outline-variant"
               />
               <div className="p-gutter-md flex flex-col gap-gutter-sm flex-1 justify-between">

@@ -211,30 +211,37 @@ export function MultimediaSection({
           hidden={activeTab !== 'photos'}
           className="p-gutter-md sm:p-gutter-lg bg-light-surface-container-lowest border border-t-0 border-light-outline-variant rounded-b"
         >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
-            {photos.map((photo) => (
-              <button
-                key={photo.id}
-                type="button"
-                onClick={() => onOpenPhoto(photo)}
-                className="text-right bg-light-surface border border-light-outline-variant hover:border-light-primary rounded-md overflow-hidden flex flex-col transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
-              >
-                <img
-                  src={resolveAssetUrl(photo.coverImg)}
-                  alt={photo.alt}
-                  className="aspect-[4/3] w-full object-cover border-b border-light-outline-variant"
-                />
-                <div className="p-gutter-md flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm font-medium text-light-secondary tabular-nums">
-                    {photo.date} · {toPersianDigits(photo.photoCount)} تصویر
-                  </span>
-                  <h3 className="font-title text-title-md font-semibold text-light-on-surface leading-snug">
-                    {photo.title}
-                  </h3>
-                </div>
-              </button>
-            ))}
-          </div>
+          {photos.length === 0 ? (
+            <p className="py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">
+              در حال حاضر گزارش تصویری ثبت نشده است.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+              {photos.map((photo) => (
+                <button
+                  key={photo.id}
+                  type="button"
+                  onClick={() => onOpenPhoto(photo)}
+                  className="text-right bg-light-surface border border-light-outline-variant hover:border-light-primary rounded-md overflow-hidden flex flex-col transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+                >
+                  <img
+                    src={resolveAssetUrl(photo.coverImg)}
+                    alt={photo.alt}
+                    referrerPolicy="no-referrer"
+                    className="aspect-[4/3] w-full object-cover border-b border-light-outline-variant"
+                  />
+                  <div className="p-gutter-md flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm font-medium text-light-secondary tabular-nums">
+                      {photo.date} · {toPersianDigits(photo.photoCount)} تصویر
+                    </span>
+                    <h3 className="font-title text-title-md font-semibold text-light-on-surface leading-snug">
+                      {photo.title}
+                    </h3>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Panel 2: Video Reports */}
@@ -245,37 +252,45 @@ export function MultimediaSection({
           hidden={activeTab !== 'videos'}
           className="p-gutter-md sm:p-gutter-lg bg-light-surface-container-lowest border border-t-0 border-light-outline-variant rounded-b"
         >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
-            {videos.map((video) => (
-              <button
-                key={video.id}
-                type="button"
-                onClick={() => onOpenVideo(video)}
-                className="text-right bg-light-surface border border-light-outline-variant hover:border-light-primary rounded-md overflow-hidden flex flex-col transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
-              >
-                <div className="relative aspect-video w-full bg-light-primary overflow-hidden border-b border-light-outline-variant">
-                  <img
-                    src={resolveAssetUrl(video.thumbnail)}
-                    alt={video.alt}
-                    className="w-full h-full object-cover opacity-85"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <span className="w-12 h-12 rounded-full bg-light-primary text-light-on-primary border-2 border-gold-accent flex items-center justify-center">
-                      <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-                    </span>
+          {videos.length === 0 ? (
+            <p className="py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">
+              در حال حاضر گزارش ویدیویی ثبت نشده است.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+              {videos.map((video) => (
+                <button
+                  key={video.id}
+                  type="button"
+                  onClick={() => onOpenVideo(video)}
+                  className="text-right bg-light-surface border border-light-outline-variant hover:border-light-primary rounded-md overflow-hidden flex flex-col transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
+                >
+                  <div className="relative aspect-video w-full bg-light-primary overflow-hidden border-b border-light-outline-variant">
+                    <img
+                      src={resolveAssetUrl(video.thumbnail)}
+                      alt={video.alt}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover opacity-85"
+                    />
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <span className="w-12 h-12 rounded-full bg-light-primary text-light-on-primary border-2 border-gold-accent flex items-center justify-center">
+                        <Play className="w-5 h-5 fill-current" aria-hidden="true" />
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="p-gutter-md flex flex-col gap-gutter-xs">
-                  <span className="font-label text-label-sm font-medium text-light-secondary tabular-nums">
-                    {video.kindLabel} · {video.duration}
-                  </span>
-                  <h3 className="font-title text-title-md font-semibold text-light-on-surface leading-snug">
-                    {video.title}
-                  </h3>
-                </div>
-              </button>
-            ))}
-          </div>
+                  <div className="p-gutter-md flex flex-col gap-gutter-xs">
+                    <span className="font-label text-label-sm font-medium text-light-secondary tabular-nums">
+                      {video.kindLabel} · {video.duration}
+                      {video.aparatUrl ? ' · پخش مستقیم' : ''}
+                    </span>
+                    <h3 className="font-title text-title-md font-semibold text-light-on-surface leading-snug">
+                      {video.title}
+                    </h3>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Panel 3: Audio Desk */}
@@ -287,7 +302,11 @@ export function MultimediaSection({
           className="p-gutter-md sm:p-gutter-lg bg-light-surface-container-lowest border border-t-0 border-light-outline-variant rounded-b flex flex-col gap-gutter-md"
         >
           <div className="flex flex-col divide-y divide-light-outline-variant border border-light-outline-variant rounded">
-            {audioTracks.map((track) => {
+            {audioTracks.length === 0 ? (
+              <p className="p-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">
+                در حال حاضر فایل صوتی ثبت نشده است.
+              </p>
+            ) : audioTracks.map((track) => {
               const isSelected = playingTrackId === track.id;
               const isTrackPlaying = isSelected && !isPaused;
               const TrackIcon = track.icon === 'headphones' ? Headphones : Mic;
@@ -377,18 +396,24 @@ export function MultimediaSection({
           hidden={activeTab !== 'pubs'}
           className="p-gutter-md sm:p-gutter-lg bg-light-surface-container-lowest border border-t-0 border-light-outline-variant rounded-b"
         >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
-            {publications.map((pub) => (
-              <article
-                key={pub.id}
-                className="bg-light-surface border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md"
-              >
-                <div className="flex gap-gutter-md">
-                  <img
-                    src={resolveAssetUrl(pub.coverImg)}
-                    alt={pub.alt}
-                    className="w-20 h-28 object-cover rounded-sm border border-light-outline-variant shrink-0"
-                  />
+          {publications.length === 0 ? (
+            <p className="py-gutter-lg text-center font-body text-body-md text-light-on-surface-variant">
+              در حال حاضر نشریه‌ای ثبت نشده است.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+              {publications.map((pub) => (
+                <article
+                  key={pub.id}
+                  className="bg-light-surface border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md"
+                >
+                  <div className="flex gap-gutter-md">
+                    <img
+                      src={resolveAssetUrl(pub.coverImg)}
+                      alt={pub.alt}
+                      referrerPolicy="no-referrer"
+                      className="w-20 h-28 object-cover rounded-sm border border-light-outline-variant shrink-0"
+                    />
                   <div className="flex flex-col gap-gutter-xs">
                     <span className="font-label text-label-sm font-medium text-light-primary tabular-nums">
                       {pub.issueLabel}
@@ -418,10 +443,11 @@ export function MultimediaSection({
                     <Download className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>دریافت فایل PDF</span>
                   </a>
-                </footer>
-              </article>
-            ))}
-          </div>
+                  </footer>
+                </article>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </section>

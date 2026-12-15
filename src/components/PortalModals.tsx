@@ -6,12 +6,15 @@ import {
   ChevronRight,
   Copy,
   Download,
+  ExternalLink,
   MapPin,
   Play,
   X,
 } from 'lucide-react';
 import {
   SERVICE_METADATA,
+  getActiveDomesticMessengers,
+  parseVideoSource,
   toPersianDigits,
   validateServiceSubmission,
   type NewsArticle,
@@ -83,6 +86,7 @@ export function ArticleModal({
           <img
             src={resolveAssetUrl(article.img)}
             alt={article.alt}
+            referrerPolicy="no-referrer"
             className="w-full aspect-video object-cover rounded border border-light-outline-variant"
           />
           <figcaption className="font-label text-label-sm text-light-on-surface-variant">
@@ -195,6 +199,7 @@ export function PhotoLightboxModal({
           <img
             src={resolveAssetUrl(frame.img)}
             alt={frame.caption}
+            referrerPolicy="no-referrer"
             className="w-full aspect-[4/3] object-cover"
           />
         </div>
@@ -237,28 +242,68 @@ export function VideoPlayerModal({
   onClose: () => void;
 }) {
   const [selectedChapter, setSelectedChapter] = useState(0);
+  const parsedVideo = parseVideoSource(video.aparatUrl ?? '');
 
   return (
     <ModalShell title={`${video.kindLabel} — ${video.duration}`} onClose={onClose}>
       <div className="flex flex-col gap-gutter-md">
         <div className="relative aspect-video w-full bg-light-primary rounded overflow-hidden border border-light-outline-variant">
-          <img
-            src={resolveAssetUrl(video.thumbnail)}
-            alt={video.alt}
-            className="w-full h-full object-cover opacity-80"
-          />
-          <div className="absolute inset-x-0 bottom-0 bg-light-primary/95 text-light-on-primary p-gutter-md border-t-2 border-gold-accent flex items-center justify-between gap-gutter-md">
-            <div className="flex items-center gap-gutter-sm">
-              <Play className="w-4 h-4 text-gold-accent fill-current shrink-0" aria-hidden="true" />
-              <span className="font-label text-label-sm">
-                فصل انتخابی: {video.chapters[selectedChapter]?.label}
-              </span>
-            </div>
-            <span className="font-mono text-mono-sm text-gold-accent tabular-nums">
-              {video.chapters[selectedChapter]?.time}
-            </span>
-          </div>
+          {parsedVideo?.kind === 'aparat' ? (
+            <iframe
+              src={parsedVideo.embedUrl}
+              title={video.title}
+              className="w-full h-full border-0"
+              allow="autoplay; fullscreen; picture-in-picture"
+              loading="lazy"
+            />
+          ) : parsedVideo?.kind === 'direct_video' ? (
+            <video
+              src={parsedVideo.src}
+              poster={resolveAssetUrl(video.thumbnail)}
+              controls
+              playsInline
+              preload="metadata"
+              className="w-full h-full bg-black"
+            />
+          ) : (
+            <>
+              <img
+                src={resolveAssetUrl(video.thumbnail)}
+                alt={video.alt}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover opacity-80"
+              />
+              <div className="absolute inset-x-0 bottom-0 bg-light-primary/95 text-light-on-primary p-gutter-md border-t-2 border-gold-accent flex items-center justify-between gap-gutter-md">
+                <div className="flex items-center gap-gutter-sm">
+                  <Play className="w-4 h-4 text-gold-accent fill-current shrink-0" aria-hidden="true" />
+                  <span className="font-label text-label-sm">
+                    فصل انتخابی: {video.chapters[selectedChapter]?.label}
+                  </span>
+                </div>
+                <span className="font-mono text-mono-sm text-gold-accent tabular-nums">
+                  {video.chapters[selectedChapter]?.time}
+                </span>
+              </div>
+            </>
+          )}
         </div>
+
+        {parsedVideo?.kind === 'aparat' && (
+          <div className="flex items-center justify-between gap-gutter-sm bg-light-surface-container-low border border-light-outline-variant rounded px-gutter-md py-gutter-xs">
+            <span className="font-label text-label-sm text-light-on-surface-variant">
+              پخش مستقیم از سرویس آپارات
+            </span>
+            <a
+              href={parsedVideo.watchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-label text-label-sm font-medium text-light-primary hover:text-light-secondary"
+            >
+              <span>مشاهده در آپارات</span>
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        )}
 
         <h3 className="font-title text-title-md font-semibold text-light-primary">
           {video.title}
@@ -364,12 +409,7 @@ export function ChannelsModal({
 }) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  const channels = [
-    { name: 'پیام‌رسان ایتا', handle: settings.eitaaHandle, desc: 'کانال رسمی اخبار و اطلاعیه‌های فوری پایگاه' },
-    { name: 'پیام‌رسان بله', handle: settings.baleHandle, desc: 'بازوی ثبت‌نام حلقه‌های صالحین و کمک‌های مومنانه' },
-    { name: 'شبکه ویراستی', handle: settings.virastyHandle, desc: 'بازنشر مواضع فرهنگی و یادداشت‌های بصیرتی' },
-    { name: 'پایگاه آپارات', handle: settings.aparatHandle, desc: 'آرشیو مستندها، نماهنگ‌ها و یادواره شهدای محله' },
-  ];
+  const channels = getActiveDomesticMessengers(settings);
 
   function copyHandle(handle: string) {
     navigator.clipboard?.writeText(handle).catch(() => {});
@@ -383,40 +423,46 @@ export function ChannelsModal({
         <p className="font-body text-body-md text-light-on-surface-variant">
           برای دریافت فوری اطلاعیه‌ها و گزارش‌های تصویری پایگاه مقاومت بسیج شهید دستغیب کنگاور، شناسه‌های رسمی زیر را در پیام‌رسان‌های داخلی دنبال فرمایید:
         </p>
-        <div className="flex flex-col divide-y divide-light-outline-variant border border-light-outline-variant rounded">
-          {channels.map((ch) => (
-            <div
-              key={ch.name}
-              className="p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm bg-light-surface"
-            >
-              <div className="flex flex-col gap-0.5">
-                <span className="font-title text-title-md font-semibold text-light-primary">
-                  {ch.name}
-                </span>
-                <span className="font-body text-body-md text-light-on-surface-variant">
-                  {ch.desc}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => copyHandle(ch.handle)}
-                className="inline-flex items-center gap-gutter-xs px-gutter-sm py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest hover:border-light-primary font-mono text-mono-sm text-light-primary cursor-pointer"
+        {channels.length === 0 ? (
+          <div className="p-gutter-md border border-light-outline-variant rounded bg-light-surface text-center font-body text-body-md text-light-on-surface-variant">
+            در حال حاضر شناسه‌ای برای پیام‌رسان‌های داخلی ثبت نشده است.
+          </div>
+        ) : (
+          <div className="flex flex-col divide-y divide-light-outline-variant border border-light-outline-variant rounded">
+            {channels.map((ch) => (
+              <div
+                key={ch.key}
+                className="p-gutter-md flex flex-wrap items-center justify-between gap-gutter-sm bg-light-surface"
               >
-                {copiedId === ch.handle ? (
-                  <>
-                    <Check className="w-3.5 h-3.5 text-light-tertiary" aria-hidden="true" />
-                    <span>کپی شد</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span dir="ltr">{ch.handle}</span>
-                  </>
-                )}
-              </button>
-            </div>
-          ))}
-        </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-title text-title-md font-semibold text-light-primary">
+                    {ch.name}
+                  </span>
+                  <span className="font-body text-body-md text-light-on-surface-variant">
+                    {ch.desc}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copyHandle(ch.handle)}
+                  className="inline-flex items-center gap-gutter-xs px-gutter-sm py-1.5 rounded border border-light-outline-variant bg-light-surface-container-lowest hover:border-light-primary font-mono text-mono-sm text-light-primary cursor-pointer"
+                >
+                  {copiedId === ch.handle ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-light-tertiary" aria-hidden="true" />
+                      <span>کپی شد</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span dir="ltr">{ch.handle}</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </ModalShell>
   );

@@ -4,11 +4,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Database, Lock, RefreshCw, Wrench } from 'lucide-react';
 import { AdminPortalView } from './components/AdminPortalView';
-import { AdminSecurityPanel } from './components/AdminSecurityPanel';
 import { EServicesSection } from './components/EServicesSection';
 import { HeroSection } from './components/HeroSection';
-import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { MultimediaSection, type MediaTabKey } from './components/MultimediaSection';
 import { NewsSection } from './components/NewsSection';
 import { PortalFooter } from './components/PortalFooter';
@@ -23,14 +22,8 @@ import {
   VideoPlayerModal,
 } from './components/PortalModals';
 import {
-  INITIAL_AUDIO_TRACKS,
-  INITIAL_HERO_SLIDES,
-  INITIAL_NEWS,
-  INITIAL_NOTICES,
-  INITIAL_PHOTO_REPORTS,
   INITIAL_PORTAL_SETTINGS,
-  INITIAL_PUBLICATIONS,
-  INITIAL_VIDEO_REPORTS,
+  PORTAL_IMAGES,
   filterNews,
   type AudioTrackItem,
   type HeroSlide,
@@ -44,14 +37,14 @@ import {
   type ServiceType,
   type VideoReportItem,
 } from './utils/portalLogic';
-import { resolveApiUrl } from './utils/runtimeConfig';
+import { resolveApiUrl, resolveAssetUrl } from './utils/runtimeConfig';
 
 interface PortalApiPayload {
+  dbConnected?: boolean;
   slides: HeroSlide[];
   notices: NoticeItem[];
   news: NewsArticle[];
   settings?: PortalSettings;
-  security?: { maintenanceMode: boolean };
   multimedia: {
     photos: PhotoGalleryItem[];
     videos: VideoReportItem[];
@@ -60,19 +53,21 @@ interface PortalApiPayload {
   };
 }
 
+type DatabaseConnectionState = 'loading' | 'connected' | 'disconnected';
+
 export default function App() {
-  const [slides, setSlides] = useState<HeroSlide[]>(INITIAL_HERO_SLIDES);
-  const [notices, setNotices] = useState<NoticeItem[]>(INITIAL_NOTICES);
-  const [news, setNews] = useState<NewsArticle[]>(INITIAL_NEWS);
+  const [slides, setSlides] = useState<HeroSlide[]>([]);
+  const [notices, setNotices] = useState<NoticeItem[]>([]);
+  const [news, setNews] = useState<NewsArticle[]>([]);
   const [settings, setSettings] = useState<PortalSettings>(INITIAL_PORTAL_SETTINGS);
-  const [photos, setPhotos] = useState<PhotoGalleryItem[]>(INITIAL_PHOTO_REPORTS);
-  const [videos, setVideos] = useState<VideoReportItem[]>(INITIAL_VIDEO_REPORTS);
-  const [audioTracks, setAudioTracks] = useState<AudioTrackItem[]>(INITIAL_AUDIO_TRACKS);
-  const [publications, setPublications] = useState<PublicationItem[]>(INITIAL_PUBLICATIONS);
+  const [photos, setPhotos] = useState<PhotoGalleryItem[]>([]);
+  const [videos, setVideos] = useState<VideoReportItem[]>([]);
+  const [audioTracks, setAudioTracks] = useState<AudioTrackItem[]>([]);
+  const [publications, setPublications] = useState<PublicationItem[]>([]);
+  const [dbState, setDbState] = useState<DatabaseConnectionState>('loading');
 
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
-  const [maintenanceMode, setMaintenanceMode] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState<NewsCategory>('all');
@@ -88,29 +83,51 @@ export default function App() {
   const [activeServiceForm, setActiveServiceForm] = useState<ServiceType | null>(null);
   const [lastSubmitted, setLastSubmitted] = useState<ServiceRequestRecord | null>(null);
 
+  const clearPortalContent = useCallback(() => {
+    setSlides([]);
+    setNotices([]);
+    setNews([]);
+    setPhotos([]);
+    setVideos([]);
+    setAudioTracks([]);
+    setPublications([]);
+  }, []);
+
   const loadPortalData = useCallback(async () => {
     try {
-      const res = await fetch(resolveApiUrl('/api/portal'));
-      if (!res.ok) return;
+      const res = await fetch(resolveApiUrl('/api/portal'), { cache: 'no-store' });
+      if (!res.ok) {
+        clearPortalContent();
+        setDbState('disconnected');
+        return;
+      }
       const data = (await res.json()) as PortalApiPayload | null;
-      if (!data) return;
-      if (Array.isArray(data.slides) && data.slides.length) setSlides(data.slides);
-      if (Array.isArray(data.notices)) setNotices(data.notices);
-      if (Array.isArray(data.news)) setNews(data.news);
+      if (!data || data.dbConnected !== true) {
+        clearPortalContent();
+        setDbState('disconnected');
+        return;
+      }
+      setSlides(Array.isArray(data.slides) ? data.slides : []);
+      setNotices(Array.isArray(data.notices) ? data.notices : []);
+      setNews(Array.isArray(data.news) ? data.news : []);
       if (data.settings) setSettings({ ...INITIAL_PORTAL_SETTINGS, ...data.settings });
-      if (typeof data.security?.maintenanceMode === 'boolean') {
-        setMaintenanceMode(data.security.maintenanceMode);
-      }
       if (data.multimedia) {
-        if (Array.isArray(data.multimedia.photos)) setPhotos(data.multimedia.photos);
-        if (Array.isArray(data.multimedia.videos)) setVideos(data.multimedia.videos);
-        if (Array.isArray(data.multimedia.audio)) setAudioTracks(data.multimedia.audio);
-        if (Array.isArray(data.multimedia.publications)) setPublications(data.multimedia.publications);
+        setPhotos(Array.isArray(data.multimedia.photos) ? data.multimedia.photos : []);
+        setVideos(Array.isArray(data.multimedia.videos) ? data.multimedia.videos : []);
+        setAudioTracks(Array.isArray(data.multimedia.audio) ? data.multimedia.audio : []);
+        setPublications(Array.isArray(data.multimedia.publications) ? data.multimedia.publications : []);
+      } else {
+        setPhotos([]);
+        setVideos([]);
+        setAudioTracks([]);
+        setPublications([]);
       }
+      setDbState('connected');
     } catch {
-      // Hydrated initial dataset remains active
+      clearPortalContent();
+      setDbState('disconnected');
     }
-  }, []);
+  }, [clearPortalContent]);
 
   useEffect(() => {
     void loadPortalData();
@@ -144,28 +161,124 @@ export default function App() {
 
   if (isAdminOpen) {
     return (
-      <>
-        <AdminPortalView
-          adminToken={adminToken}
-          onTokenChange={setAdminToken}
-          onExitAdmin={() => setIsAdminOpen(false)}
-          onPortalMutated={loadPortalData}
-        />
-        {adminToken && (
-          <AdminSecurityPanel adminToken={adminToken} onChanged={loadPortalData} />
-        )}
-      </>
+      <AdminPortalView
+        adminToken={adminToken}
+        onTokenChange={setAdminToken}
+        onExitAdmin={() => setIsAdminOpen(false)}
+        onPortalMutated={loadPortalData}
+      />
     );
   }
 
-  if (maintenanceMode) {
+  if (dbState === 'loading') {
     return (
-      <>
-        <MaintenanceScreen siteTitle={settings.siteTitle} onOpenAdmin={() => setIsAdminOpen(true)} />
-        {adminToken && (
-          <AdminSecurityPanel adminToken={adminToken} onChanged={loadPortalData} />
-        )}
-      </>
+      <div className="min-h-screen flex flex-col items-center justify-center bg-light-surface text-light-on-surface px-gutter-md">
+        <div className="flex flex-col items-center gap-gutter-md text-center">
+          <RefreshCw className="w-7 h-7 text-light-primary animate-spin" aria-hidden="true" />
+          <p className="font-body text-body-md text-light-on-surface-variant">
+            در حال بررسی اتصال پایگاه داده و بارگذاری محتوا...
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (dbState === 'disconnected') {
+    return (
+      <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
+        <div className="bg-light-primary text-light-on-primary border-b-2 border-gold-accent px-gutter-md py-gutter-sm">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-gutter-sm">
+            <span className="font-label text-label-sm font-medium">{settings.bismillahText}</span>
+            <button
+              type="button"
+              onClick={() => setIsAdminOpen(true)}
+              className="inline-flex items-center gap-1.5 text-light-on-primary/90 hover:text-gold-accent font-label text-label-sm cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>ورود مدیران (پنل مدیریت)</span>
+            </button>
+          </div>
+        </div>
+
+        <main className="flex-1 flex items-center justify-center px-gutter-md py-gutter-xl">
+          <div className="max-w-lg w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl shadow-elevated flex flex-col items-center text-center gap-gutter-md">
+            <div className="w-16 h-16 rounded-full bg-light-error-container text-light-on-error-container flex items-center justify-center border border-light-outline-variant">
+              <Database className="w-8 h-8" aria-hidden="true" />
+            </div>
+            <h1 className="font-headline text-headline-md font-bold text-light-primary">
+              ارتباط با پایگاه داده برقرار نیست
+            </h1>
+            <p className="font-body text-body-md text-light-on-surface-variant leading-relaxed">
+              به دلیل عدم اتصال به پایگاه داده مرکزی (D1)، امکان نمایش اطلاعات و محتوای آزمایشی وجود ندارد. پس از برقراری اتصال پایگاه داده، اطلاعات رسمی درگاه بارگذاری خواهد شد.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-gutter-sm pt-gutter-xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setDbState('loading');
+                  void loadPortalData();
+                }}
+                className="inline-flex items-center gap-1.5 bg-light-primary hover:bg-light-primary-container text-light-on-primary px-gutter-lg py-gutter-xs rounded font-label text-label-sm font-medium cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                <span>بررسی مجدد اتصال</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsAdminOpen(true)}
+                className="inline-flex items-center gap-1.5 border border-light-outline-variant hover:border-light-primary text-light-primary px-gutter-lg py-gutter-xs rounded font-label text-label-sm font-medium cursor-pointer"
+              >
+                <Lock className="w-4 h-4" aria-hidden="true" />
+                <span>پنل مدیریت</span>
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (settings.maintenanceMode) {
+    return (
+      <div className="min-h-screen flex flex-col bg-light-surface text-light-on-surface">
+        <div className="bg-light-primary text-light-on-primary border-b-2 border-gold-accent px-gutter-md py-gutter-sm">
+          <div className="max-w-5xl mx-auto flex items-center justify-between gap-gutter-sm">
+            <span className="font-label text-label-sm font-medium">{settings.bismillahText}</span>
+            <button
+              type="button"
+              onClick={() => setIsAdminOpen(true)}
+              className="inline-flex items-center gap-1.5 text-light-on-primary/90 hover:text-gold-accent font-label text-label-sm cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>ورود مدیران (پنل مدیریت)</span>
+            </button>
+          </div>
+        </div>
+
+        <main className="flex-1 flex items-center justify-center px-gutter-md py-gutter-xl">
+          <div className="max-w-xl w-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-xl shadow-elevated flex flex-col items-center text-center gap-gutter-md">
+            <img
+              src={resolveAssetUrl(PORTAL_IMAGES.emblem)}
+              alt={settings.siteTitle}
+              className="w-20 h-20 rounded-full object-cover border-2 border-gold-accent"
+            />
+            <span className="inline-flex items-center gap-gutter-xs px-gutter-md py-1 rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-sm font-semibold">
+              <Wrench className="w-4 h-4" aria-hidden="true" />
+              <span>بروزرسانی و ارتقای فنی</span>
+            </span>
+            <h1 className="font-headline text-headline-lg font-bold text-light-primary">
+              {settings.maintenanceTitle}
+            </h1>
+            <p className="font-body text-body-lg text-light-on-surface-variant leading-relaxed">
+              {settings.maintenanceMessage}
+            </p>
+            <div className="w-full pt-gutter-md border-t border-light-outline-variant flex flex-col sm:flex-row items-center justify-between gap-gutter-sm text-light-on-surface-variant font-label text-label-sm">
+              <span>{settings.maintenanceEta}</span>
+              <span>پاسخگویی تلفنی: <span dir="ltr" className="tabular-nums">{settings.phone}</span></span>
+            </div>
+          </div>
+        </main>
+      </div>
     );
   }
 
@@ -183,41 +296,49 @@ export default function App() {
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-gutter-md sm:px-gutter-lg py-gutter-lg flex flex-col gap-section">
-        <HeroSection
-          slides={slides}
-          notices={notices}
-          onOpenArticleById={handleOpenArticleById}
-          onOpenNotice={setSelectedNotice}
-          onViewAllNotices={handleViewAllNotices}
-        />
+        {settings.showHero && (
+          <HeroSection
+            slides={slides}
+            notices={settings.showNotices ? notices : []}
+            onOpenArticleById={handleOpenArticleById}
+            onOpenNotice={setSelectedNotice}
+            onViewAllNotices={handleViewAllNotices}
+          />
+        )}
 
-        <NewsSection
-          articles={filteredNews}
-          activeCategory={activeCategory}
-          onCategoryChange={setActiveCategory}
-          searchQuery={searchQuery}
-          onClearSearch={() => setSearchQuery('')}
-          showArchive={showArchive}
-          onToggleArchive={() => setShowArchive((prev) => !prev)}
-          onSelectArticle={setSelectedArticle}
-        />
+        {settings.showNews && (
+          <NewsSection
+            articles={filteredNews}
+            activeCategory={activeCategory}
+            onCategoryChange={setActiveCategory}
+            searchQuery={searchQuery}
+            onClearSearch={() => setSearchQuery('')}
+            showArchive={showArchive}
+            onToggleArchive={() => setShowArchive((prev) => !prev)}
+            onSelectArticle={setSelectedArticle}
+          />
+        )}
 
-        <MultimediaSection
-          activeTab={activeMediaTab}
-          onTabChange={setActiveMediaTab}
-          photos={photos}
-          videos={videos}
-          audioTracks={audioTracks}
-          publications={publications}
-          onOpenPhoto={setSelectedPhoto}
-          onOpenVideo={setSelectedVideo}
-          onOpenPublication={setSelectedPublication}
-        />
+        {settings.showMultimedia && (
+          <MultimediaSection
+            activeTab={activeMediaTab}
+            onTabChange={setActiveMediaTab}
+            photos={photos}
+            videos={videos}
+            audioTracks={audioTracks}
+            publications={publications}
+            onOpenPhoto={setSelectedPhoto}
+            onOpenVideo={setSelectedVideo}
+            onOpenPublication={setSelectedPublication}
+          />
+        )}
 
-        <EServicesSection
-          onSelectService={setActiveServiceForm}
-          lastSubmitted={lastSubmitted}
-        />
+        {settings.showServices && (
+          <EServicesSection
+            onSelectService={setActiveServiceForm}
+            lastSubmitted={lastSubmitted}
+          />
+        )}
       </main>
 
       <PortalFooter
@@ -258,9 +379,6 @@ export default function App() {
           onClose={() => setActiveServiceForm(null)}
           onSubmitted={(record) => setLastSubmitted(record)}
         />
-      )}
-      {adminToken && (
-        <AdminSecurityPanel adminToken={adminToken} onChanged={loadPortalData} />
       )}
     </div>
   );

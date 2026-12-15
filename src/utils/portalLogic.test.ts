@@ -6,17 +6,24 @@ import {
   filterNews,
   formatStatusLabel,
   generateTrackingCode,
+  getActiveDomesticMessengers,
+  getFooterMessengerInfo,
   isSafeAssetOrHttpUrl,
   isValidIranianNationalId,
   nextSlideIndex,
   normalizeDigits,
+  parseVideoSource,
   prevSlideIndex,
   sanitizeMediaFilename,
   toPersianDigits,
+  validateAudioTrackInput,
   validateNewsInput,
   validateNoticeInput,
+  validatePhotoGalleryInput,
   validatePortalSettings,
+  validatePublicationInput,
   validateServiceSubmission,
+  validateVideoReportInput,
 } from './portalLogic.ts';
 
 describe('portalLogic pure helpers', () => {
@@ -107,7 +114,7 @@ describe('portalLogic pure helpers', () => {
     assert.equal(sanitizeMediaFilename('../../etc/passwd.jpg'), 'passwd.jpg');
   });
 
-  it('validates news, notice, and portal settings payloads cleanly', () => {
+  it('validates news, notice, maintenance/visibility settings, and hidden hero slides cleanly', () => {
     const badNews = validateNewsInput({ title: 'کم', category: 'jehadi', summary: 'کم', body: [] });
     assert.equal(badNews.valid, false);
 
@@ -117,26 +124,169 @@ describe('portalLogic pure helpers', () => {
       summary: 'اردوی جهادی محرومیت‌زدایی با حضور داوطلبان محله برگزار می‌شود.',
       body: ['پاراگراف اول گزارش کامل برنامه جهادی پایگاه.'],
       img: '/api/media/sample.jpg',
+      hidden: true,
+      pinned: true,
     });
     assert.equal(goodNews.valid, true);
+    if (goodNews.valid) {
+      assert.equal(goodNews.sanitized.hidden, true);
+      assert.equal(goodNews.sanitized.pinned, true);
+    }
 
     const goodNotice = validateNoticeInput({
       badgeText: 'اطلاعیه جدید',
       variant: 'important',
       title: 'فراخوان عمومی نشست هم‌اندیشی بسیجیان',
       summary: 'از کلیه اعضای فعال پایگاه جهت حضور در جلسه عمومی دعوت می‌شود.',
+      hidden: true,
     });
     assert.equal(goodNotice.valid, true);
+    if (goodNotice.valid) {
+      assert.equal(goodNotice.sanitized.hidden, true);
+    }
 
     const goodSettings = validatePortalSettings({
       siteTitle: 'پایگاه مقاومت بسیج شهید دستغیب کنگاور',
       phone: '۰۸۳-۴۸۲۲۳۱۰۰',
+      maintenanceMode: true,
+      maintenanceTitle: 'درگاه در حال ارتقا است',
+      showNews: false,
+      maxFailedAttempts: 4,
+      ipBanMinutes: 45,
     });
     assert.equal(goodSettings.valid, true);
+    if (goodSettings.valid) {
+      assert.equal(goodSettings.sanitized.maintenanceMode, true);
+      assert.equal(goodSettings.sanitized.showNews, false);
+      assert.equal(goodSettings.sanitized.maxFailedAttempts, 4);
+      assert.equal(goodSettings.sanitized.ipBanMinutes, 45);
+    }
 
-    const slides = buildHeroSlidesFromNews(INITIAL_NEWS, ['news-2', 'news-0']);
+    const withHidden = INITIAL_NEWS.map((item) =>
+      item.id === 'news-2' ? { ...item, hidden: true } : item
+    );
+    const slides = buildHeroSlidesFromNews(withHidden, ['news-2', 'news-0']);
     assert.equal(slides.length, 3);
-    assert.equal(slides[0].newsId, 'news-2');
+    assert.equal(slides[0].newsId, 'news-0');
+    assert.ok(slides.every((s) => s.newsId !== 'news-2'));
+  });
+
+  it('validates multimedia photo, video, audio, and publication inputs safely', () => {
+    assert.equal(validatePhotoGalleryInput({ title: 'کوتاه', coverImg: 'javascript:alert(1)' }).valid, false);
+    const photoOk = validatePhotoGalleryInput({
+      title: 'گزارش تصویری رزمایش مواسات',
+      coverImg: '/api/media/pic.jpg',
+    });
+    assert.equal(photoOk.valid, true);
+
+    const videoOk = validateVideoReportInput({
+      title: 'گزارش ویدیویی اردوی جهادی کنگاور',
+      thumbnail: 'https://cdn.example.com/thumb.jpg',
+      aparatUrl: 'https://www.aparat.com/v/xYz12Ab',
+    });
+    assert.equal(videoOk.valid, true);
+    if (videoOk.valid) {
+      assert.equal(videoOk.sanitized.aparatUrl, 'https://www.aparat.com/v/xYz12Ab');
+    }
+
+    const parsedAparat = parseVideoSource('www.aparat.com/embed/qWe78Rt');
+    assert.deepEqual(parsedAparat, {
+      kind: 'aparat',
+      videoId: 'qWe78Rt',
+      embedUrl: 'https://www.aparat.com/video/video/embed/videohash/qWe78Rt/vt/frame',
+      watchUrl: 'https://www.aparat.com/v/qWe78Rt',
+    });
+
+    const parsedIframe = parseVideoSource(
+      '<iframe src="https://www.aparat.com/video/video/embed/videohash/LmN45Kp/vt/frame"></iframe>'
+    );
+    assert.equal(parsedIframe?.kind, 'aparat');
+    if (parsedIframe?.kind === 'aparat') {
+      assert.equal(parsedIframe.videoId, 'LmN45Kp');
+    }
+
+    const parsedDirectVideo = parseVideoSource('https://cdn.example.com/report.mp4');
+    assert.deepEqual(parsedDirectVideo, {
+      kind: 'direct_video',
+      src: 'https://cdn.example.com/report.mp4',
+    });
+
+    assert.equal(parseVideoSource('javascript:alert(1)'), null);
+    assert.equal(
+      validateVideoReportInput({ title: 'تست ویدیو', aparatUrl: 'javascript:alert(1)' }).valid,
+      false
+    );
+
+    const galleryDirectLinks = validatePhotoGalleryInput({
+      title: 'گزارش تصویری لینک مستقیم',
+      coverImg: 'https://example.com/cover.jpg',
+      frames: [
+        { img: 'https://example.com/1.jpg', caption: 'تصویر اول' },
+        { img: 'https://example.com/2.jpg', caption: 'تصویر دوم' },
+      ],
+    });
+    assert.equal(galleryDirectLinks.valid, true);
+    if (galleryDirectLinks.valid) {
+      assert.equal(galleryDirectLinks.sanitized.frames.length, 2);
+      assert.equal(galleryDirectLinks.sanitized.photoCount, 2);
+    }
+
+    const audioOk = validateAudioTrackInput({
+      title: 'سرود حماسی جوانان پایگاه شهید دستغیب',
+      speaker: 'گروه سرود محله',
+    });
+    assert.equal(audioOk.valid, true);
+
+    const pubOk = validatePublicationInput({
+      title: 'ویژه‌نامه فجر ۱۴۰۵',
+      highlights: ['مقاله اول', 'مصاحبه فرماندهی'],
+    });
+    assert.equal(pubOk.valid, true);
+  });
+
+  it('expands Iranian domestic messengers and hides empty ones on public site', () => {
+    const saved = validatePortalSettings({
+      eitaaHandle: '',
+      baleHandle: '@dastgheib_bale',
+      rubikaHandle: '@dastgheib_rubika',
+      soroushHandle: '   ',
+      igapHandle: '@dastgheib_igap',
+      gapHandle: '',
+      shadHandle: '@dastgheib_shad',
+      virastyHandle: '',
+      aparatHandle: '',
+    });
+    assert.equal(saved.valid, true);
+    if (saved.valid) {
+      assert.equal(saved.sanitized.eitaaHandle, '');
+      assert.equal(saved.sanitized.rubikaHandle, '@dastgheib_rubika');
+      const active = getActiveDomesticMessengers(saved.sanitized);
+      assert.deepEqual(
+        active.map((c) => c.shortName),
+        ['بله', 'روبیکا', 'آی‌گپ', 'شاد']
+      );
+      const footerInfo = getFooterMessengerInfo(saved.sanitized);
+      assert.ok(footerInfo);
+      assert.equal(footerInfo.displayHandle, '@dastgheib_bale (بله)');
+    }
+
+    const allEmpty = validatePortalSettings({
+      eitaaHandle: '',
+      baleHandle: '',
+      rubikaHandle: '',
+      soroushHandle: '',
+      igapHandle: '',
+      gapHandle: '',
+      shadHandle: '',
+      virastyHandle: '',
+      aparatHandle: '',
+    });
+    assert.equal(allEmpty.valid, true);
+    if (allEmpty.valid) {
+      assert.equal(getActiveDomesticMessengers(allEmpty.sanitized).length, 0);
+      assert.equal(getFooterMessengerInfo(allEmpty.sanitized), null);
+    }
   });
 });
+
 

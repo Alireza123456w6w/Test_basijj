@@ -18,12 +18,17 @@ import {
   filterNews,
   generateTrackingCode,
   sanitizeMediaFilename,
+  validateAudioTrackInput,
   validateNewsInput,
   validateNoticeInput,
+  validatePhotoGalleryInput,
   validatePortalSettings,
+  validatePublicationInput,
   validateServiceSubmission,
+  validateVideoReportInput,
   type AdminAuditEntry,
   type MediaUploadRecord,
+  type MultimediaDataset,
   type NewsArticle,
   type NewsCategory,
   type NoticeItem,
@@ -33,15 +38,21 @@ import {
   type ServiceSubmissionInput,
 } from './src/utils/portalLogic.ts';
 import {
-  checkLoginRateLimit,
   constantTimeEqualText,
+  createBotChallenge,
+  formatBotReasonFa,
   hashPassword,
-  nextFailedRateLimitState,
+  isIpLocked,
+  listActiveIpLocks,
+  recordUnauthorizedSecurityEvent,
   signAdminToken,
   validateAdminPasswordStrength,
   verifyAdminToken,
+  verifyBotChallenge,
   verifyPassword,
+  type IpLockRecord,
   type RateLimitState,
+  type SecurityIncidentRecord,
 } from './src/utils/portalSecurity.ts';
 import { buildPublicationPdfBytes } from './src/utils/pdfBuilder.ts';
 
@@ -56,10 +67,14 @@ interface StoreData {
   requests: ServiceRequestRecord[];
   news: NewsArticle[];
   notices: NoticeItem[];
+  multimedia: MultimediaDataset;
   settings: PortalSettings;
   auth: {
     passwordHash?: string;
     rateLimits: Record<string, RateLimitState>;
+    ipBlocks: Record<string, IpLockRecord>;
+    incidents: SecurityIncidentRecord[];
+    usedChallengeNonces: string[];
     revokedJtis: string[];
   };
   media: MediaUploadRecord[];
@@ -69,14 +84,30 @@ interface StoreData {
 const IN_MEMORY_TOKEN_SECRET =
   process.env.ADMIN_TOKEN_SECRET?.trim() || crypto.randomBytes(32).toString('hex');
 
+function defaultMultimedia(): MultimediaDataset {
+  return {
+    photos: [...INITIAL_PHOTO_REPORTS],
+    videos: [...INITIAL_VIDEO_REPORTS],
+    audio: [...INITIAL_AUDIO_TRACKS],
+    publications: [...INITIAL_PUBLICATIONS],
+  };
+}
+
 function loadStore(): StoreData {
   const defaults: StoreData = {
     sequence: 1003,
     requests: [...SEED_SERVICE_REQUESTS],
     news: [...INITIAL_NEWS],
     notices: [...INITIAL_NOTICES],
+    multimedia: defaultMultimedia(),
     settings: { ...INITIAL_PORTAL_SETTINGS },
-    auth: { rateLimits: {}, revokedJtis: [] },
+    auth: {
+      rateLimits: {},
+      ipBlocks: {},
+      incidents: [],
+      usedChallengeNonces: [],
+      revokedJtis: [],
+    },
     media: [],
     auditLogs: [],
   };
@@ -89,12 +120,27 @@ function loadStore(): StoreData {
         requests: Array.isArray(parsed.requests) ? parsed.requests : defaults.requests,
         news: Array.isArray(parsed.news) ? parsed.news : defaults.news,
         notices: Array.isArray(parsed.notices) ? parsed.notices : defaults.notices,
+        multimedia: parsed.multimedia
+          ? {
+              photos: Array.isArray(parsed.multimedia.photos) ? parsed.multimedia.photos : defaults.multimedia.photos,
+              videos: Array.isArray(parsed.multimedia.videos) ? parsed.multimedia.videos : defaults.multimedia.videos,
+              audio: Array.isArray(parsed.multimedia.audio) ? parsed.multimedia.audio : defaults.multimedia.audio,
+              publications: Array.isArray(parsed.multimedia.publications)
+                ? parsed.multimedia.publications
+                : defaults.multimedia.publications,
+            }
+          : defaults.multimedia,
         settings: parsed.settings
           ? { ...INITIAL_PORTAL_SETTINGS, ...parsed.settings }
           : defaults.settings,
         auth: {
           passwordHash: parsed.auth?.passwordHash,
           rateLimits: parsed.auth?.rateLimits ?? {},
+          ipBlocks: parsed.auth?.ipBlocks ?? {},
+          incidents: Array.isArray(parsed.auth?.incidents) ? parsed.auth.incidents.slice(0, 80) : [],
+          usedChallengeNonces: Array.isArray(parsed.auth?.usedChallengeNonces)
+            ? parsed.auth.usedChallengeNonces.slice(-100)
+            : [],
           revokedJtis: Array.isArray(parsed.auth?.revokedJtis) ? parsed.auth.revokedJtis.slice(-50) : [],
         },
         media: Array.isArray(parsed.media) ? parsed.media : [],
@@ -137,11 +183,15 @@ function recordAudit(store: StoreData, action: string, detail: string, actor = '
 }
 
 function getClientKey(req: Request): string {
+  const cfIp = req.headers['cf-connecting-ip'];
+  if (typeof cfIp === 'string' && cfIp.trim()) {
+    return cfIp.trim();
+  }
   const forwarded = req.headers['x-forwarded-for'];
   if (typeof forwarded === 'string' && forwarded.trim()) {
     return forwarded.split(',')[0].trim();
   }
-  return req.socket.remoteAddress || 'local';
+  return req.socket.remoteAddress || '127.0.0.1';
 }
 
 interface AdminRequest extends Request {
@@ -152,6 +202,18 @@ async function requireAdminMiddleware(req: AdminRequest, res: Response, next: Ne
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
+  const clientIp = getClientKey(req);
+  const store = loadStore();
+  const lockCheck = isIpLocked(store.auth.ipBlocks, clientIp);
+  if (lockCheck.locked) {
+    res.status(423).json({
+      error: `نشانی IP شما به دلیل تلاش غیرمجاز تا ${lockCheck.retryAfterSeconds} ثانیه مسدود است.`,
+      retryAfterSeconds: lockCheck.retryAfterSeconds,
+      lockedIp: true,
+    });
+    return;
+  }
+
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
     res.status(401).json({ error: 'احراز هویت مدیریت انجام نشده است.' });
@@ -161,11 +223,24 @@ async function requireAdminMiddleware(req: AdminRequest, res: Response, next: Ne
   const token = authHeader.slice(7).trim();
   const payload = await verifyAdminToken(token, IN_MEMORY_TOKEN_SECRET);
   if (!payload) {
+    const evt = recordUnauthorizedSecurityEvent({
+      ip: clientIp,
+      userAgent: String(req.headers['user-agent'] || ''),
+      type: 'token_tampering',
+      detail: `ارسال توکن نامعتبر یا منقضی به مسیر محافظت‌شده ${req.path}`,
+      immediateLock: false,
+      maxFailedAttempts: store.settings.maxFailedAttempts,
+      ipBanMinutes: store.settings.ipBanMinutes,
+      rateLimits: store.auth.rateLimits,
+      ipBlocks: store.auth.ipBlocks,
+      incidents: store.auth.incidents,
+    });
+    recordAudit(store, 'هشدار امنیتی توکن', evt.incident.detail, clientIp);
+    saveStore(store);
     res.status(401).json({ error: 'نشست مدیریت منقضی شده یا نامعتبر است.' });
     return;
   }
 
-  const store = loadStore();
   if (store.auth.revokedJtis.includes(payload.jti)) {
     res.status(401).json({ error: 'این نشست مدیریت قبلاً بسته شده است.' });
     return;
@@ -206,32 +281,44 @@ async function createServer() {
   });
 
   app.get('/api/portal', (_req, res) => {
+    if (process.env.DISABLE_DB === 'true') {
+      res.json({
+        dbConnected: false,
+        slides: [],
+        notices: [],
+        news: [],
+        settings: INITIAL_PORTAL_SETTINGS,
+        multimedia: { photos: [], videos: [], audio: [], publications: [] },
+      });
+      return;
+    }
     const store = loadStore();
-    const slides = buildHeroSlidesFromNews(store.news, store.settings.featuredNewsIds);
+    const visibleNews = store.news
+      .filter((n) => !n.hidden)
+      .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+    const visibleNotices = store.notices.filter((n) => !n.hidden);
+    const slides = buildHeroSlidesFromNews(visibleNews, store.settings.featuredNewsIds);
     res.json({
+      dbConnected: true,
       slides,
-      notices: store.notices,
-      news: store.news,
+      notices: visibleNotices,
+      news: visibleNews,
       settings: store.settings,
-      multimedia: {
-        photos: INITIAL_PHOTO_REPORTS,
-        videos: INITIAL_VIDEO_REPORTS,
-        audio: INITIAL_AUDIO_TRACKS,
-        publications: INITIAL_PUBLICATIONS,
-      },
+      multimedia: store.multimedia,
     });
   });
 
   app.get('/api/news', (req, res) => {
     const store = loadStore();
+    const visibleNews = store.news.filter((n) => !n.hidden);
     const query = typeof req.query.q === 'string' ? req.query.q : '';
     const category = (typeof req.query.category === 'string' ? req.query.category : 'all') as NewsCategory;
-    res.json({ items: filterNews(store.news, { query, category }) });
+    res.json({ items: filterNews(visibleNews, { query, category }) });
   });
 
   app.get('/api/news/:id', (req, res) => {
     const store = loadStore();
-    const article = store.news.find((item) => item.id === req.params.id);
+    const article = store.news.find((item) => item.id === req.params.id && !item.hidden);
     if (!article) {
       res.status(404).json({ error: 'خبر مورد نظر یافت نشد.' });
       return;
@@ -241,20 +328,17 @@ async function createServer() {
 
   app.get('/api/notices', (_req, res) => {
     const store = loadStore();
-    res.json({ items: store.notices });
+    res.json({ items: store.notices.filter((n) => !n.hidden) });
   });
 
   app.get('/api/multimedia', (_req, res) => {
-    res.json({
-      photos: INITIAL_PHOTO_REPORTS,
-      videos: INITIAL_VIDEO_REPORTS,
-      audio: INITIAL_AUDIO_TRACKS,
-      publications: INITIAL_PUBLICATIONS,
-    });
+    const store = loadStore();
+    res.json(store.multimedia);
   });
 
   app.get('/api/publications/:id/pdf', (req, res) => {
-    const pub = INITIAL_PUBLICATIONS.find((item) => item.id === req.params.id);
+    const store = loadStore();
+    const pub = store.multimedia.publications.find((item) => item.id === req.params.id);
     if (!pub) {
       res.status(404).json({ error: 'نشریه درخواستی یافت نشد.' });
       return;
@@ -322,23 +406,86 @@ async function createServer() {
     res.setHeader('Cache-Control', 'no-store');
     const envPass = process.env.ADMIN_PASSCODE?.trim();
     const store = loadStore();
-    const limit = checkLoginRateLimit(store.auth.rateLimits[getClientKey(req)]);
+    const clientIp = getClientKey(req);
+    const lock = isIpLocked(store.auth.ipBlocks, clientIp);
     res.json({
       initialized: Boolean(envPass || store.auth.passwordHash),
       envLocked: Boolean(envPass),
-      rateLimitedSeconds: limit.allowed ? 0 : limit.retryAfterSeconds,
+      rateLimitedSeconds: lock.locked ? lock.retryAfterSeconds : 0,
+      lockedReason: lock.locked ? lock.record.reason : undefined,
       d1Bound: false,
       r2Bound: false,
     });
+  });
+
+  app.get('/api/admin/challenge', async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const clientIp = getClientKey(req);
+    const store = loadStore();
+    const lock = isIpLocked(store.auth.ipBlocks, clientIp);
+    if (lock.locked) {
+      res.status(423).json({
+        error: `این IP به دلیل تلاش‌های مشکوک تا ${lock.retryAfterSeconds} ثانیه مسدود است.`,
+        retryAfterSeconds: lock.retryAfterSeconds,
+      });
+      return;
+    }
+    const challenge = await createBotChallenge(IN_MEMORY_TOKEN_SECRET, clientIp);
+    res.json(challenge);
   });
 
   app.post('/api/admin/setup', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const envPass = process.env.ADMIN_PASSCODE?.trim();
     const store = loadStore();
+    const clientIp = getClientKey(req);
+    const userAgent = String(req.headers['user-agent'] || '');
+
+    const lock = isIpLocked(store.auth.ipBlocks, clientIp);
+    if (lock.locked) {
+      res.status(423).json({
+        error: `نشانی IP شما تا ${lock.retryAfterSeconds} ثانیه مسدود است.`,
+        retryAfterSeconds: lock.retryAfterSeconds,
+      });
+      return;
+    }
+
     if (envPass || store.auth.passwordHash) {
       res.status(409).json({
         error: 'رمز عبور مدیریت قبلاً تنظیم شده است و امکان بازنشانی از این مسیر وجود ندارد.',
+      });
+      return;
+    }
+
+    const botCheck = await verifyBotChallenge({
+      challengeToken: String(req.body?.challengeToken || ''),
+      captchaAnswer: String(req.body?.captchaAnswer || ''),
+      honeypot: typeof req.body?.honeypot === 'string' ? req.body.honeypot : '',
+      secret: IN_MEMORY_TOKEN_SECRET,
+      clientIp,
+      usedNonces: store.auth.usedChallengeNonces,
+    });
+
+    if (!botCheck.ok) {
+      const evt = recordUnauthorizedSecurityEvent({
+        ip: clientIp,
+        userAgent,
+        type: 'bot_detected',
+        detail: `تلاش ربات/نامعتبر در صفحه راه‌اندازی: ${formatBotReasonFa(botCheck.reason)}`,
+        immediateLock: botCheck.reason === 'honeypot_trap',
+        maxFailedAttempts: store.settings.maxFailedAttempts,
+        ipBanMinutes: store.settings.ipBanMinutes,
+        rateLimits: store.auth.rateLimits,
+        ipBlocks: store.auth.ipBlocks,
+        incidents: store.auth.incidents,
+      });
+      recordAudit(store, 'تشخیص ربات در ورود', evt.incident.detail, clientIp);
+      saveStore(store);
+      res.status(evt.lockedNow ? 423 : 400).json({
+        error: botCheck.error,
+        retryAfterSeconds: evt.lockedNow
+          ? Math.max(1, Math.ceil((evt.lockedUntilMs - Date.now()) / 1000))
+          : 0,
       });
       return;
     }
@@ -350,8 +497,9 @@ async function createServer() {
       return;
     }
 
+    store.auth.usedChallengeNonces = [...store.auth.usedChallengeNonces, botCheck.nonce].slice(-100);
     store.auth.passwordHash = await hashPassword(password);
-    recordAudit(store, 'راه‌اندازی امنیت مدیریت', 'رمز عبور اصلی مدیریت با الگوریتم PBKDF2 ثبت و قفل شد.');
+    recordAudit(store, 'راه‌اندازی امنیت مدیریت', `رمز عبور اصلی ثبت و قفل شد (${clientIp})`);
     saveStore(store);
 
     const { token, payload } = await signAdminToken(IN_MEMORY_TOKEN_SECRET, 3600);
@@ -361,15 +509,52 @@ async function createServer() {
   app.post('/api/admin/login', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const store = loadStore();
-    const clientKey = getClientKey(req);
-    const rateCheck = checkLoginRateLimit(store.auth.rateLimits[clientKey]);
-    if (!rateCheck.allowed) {
-      res.status(429).json({
-        error: `تعداد تلاش ناموفق بیش از حد مجاز بوده است. لطفاً ${rateCheck.retryAfterSeconds} ثانیه صبر کنید.`,
-        retryAfterSeconds: rateCheck.retryAfterSeconds,
+    const clientIp = getClientKey(req);
+    const userAgent = String(req.headers['user-agent'] || '');
+
+    const lock = isIpLocked(store.auth.ipBlocks, clientIp);
+    if (lock.locked) {
+      res.status(423).json({
+        error: `این IP به دلیل تلاش غیرمجاز تا ${lock.retryAfterSeconds} ثانیه قفل شده است.`,
+        retryAfterSeconds: lock.retryAfterSeconds,
       });
       return;
     }
+
+    const botCheck = await verifyBotChallenge({
+      challengeToken: String(req.body?.challengeToken || ''),
+      captchaAnswer: String(req.body?.captchaAnswer || ''),
+      honeypot: typeof req.body?.honeypot === 'string' ? req.body.honeypot : '',
+      secret: IN_MEMORY_TOKEN_SECRET,
+      clientIp,
+      usedNonces: store.auth.usedChallengeNonces,
+    });
+
+    if (!botCheck.ok) {
+      const evt = recordUnauthorizedSecurityEvent({
+        ip: clientIp,
+        userAgent,
+        type: 'bot_detected',
+        detail: `رد شدن در بررسی ضدربات: ${formatBotReasonFa(botCheck.reason)}`,
+        immediateLock: botCheck.reason === 'honeypot_trap',
+        maxFailedAttempts: store.settings.maxFailedAttempts,
+        ipBanMinutes: store.settings.ipBanMinutes,
+        rateLimits: store.auth.rateLimits,
+        ipBlocks: store.auth.ipBlocks,
+        incidents: store.auth.incidents,
+      });
+      recordAudit(store, 'هشدار سیستم ضدربات', evt.incident.detail, clientIp);
+      saveStore(store);
+      res.status(evt.lockedNow ? 423 : 400).json({
+        error: botCheck.error,
+        retryAfterSeconds: evt.lockedNow
+          ? Math.max(1, Math.ceil((evt.lockedUntilMs - Date.now()) / 1000))
+          : 0,
+      });
+      return;
+    }
+
+    store.auth.usedChallengeNonces = [...store.auth.usedChallengeNonces, botCheck.nonce].slice(-100);
 
     const candidate = typeof req.body?.password === 'string' ? req.body.password : '';
     const envPass = process.env.ADMIN_PASSCODE?.trim();
@@ -385,15 +570,36 @@ async function createServer() {
       : Boolean(store.auth.passwordHash && (await verifyPassword(candidate, store.auth.passwordHash)));
 
     if (!valid) {
-      store.auth.rateLimits[clientKey] = nextFailedRateLimitState(store.auth.rateLimits[clientKey]);
-      recordAudit(store, 'ورود ناموفق', 'تلاش ناموفق برای ورود به پنل مدیریت ثبت شد.', 'ناشناس');
+      const evt = recordUnauthorizedSecurityEvent({
+        ip: clientIp,
+        userAgent,
+        type: 'unauthorized_login',
+        detail: `ورود غیرمجاز با رمز اشتباه (تلاش شماره ${((store.auth.rateLimits[clientIp]?.failedCount ?? 0) + 1)})`,
+        immediateLock: false,
+        maxFailedAttempts: store.settings.maxFailedAttempts,
+        ipBanMinutes: store.settings.ipBanMinutes,
+        rateLimits: store.auth.rateLimits,
+        ipBlocks: store.auth.ipBlocks,
+        incidents: store.auth.incidents,
+      });
+      recordAudit(store, evt.lockedNow ? 'قفل شدن IP مهاجم' : 'ورود ناموفق', evt.incident.detail, clientIp);
       saveStore(store);
-      res.status(401).json({ error: 'رمز عبور وارد شده صحیح نیست.' });
+      if (evt.lockedNow) {
+        const retrySec = Math.max(1, Math.ceil((evt.lockedUntilMs - Date.now()) / 1000));
+        res.status(423).json({
+          error: `تلاش غیرمجاز شناسایی شد! IP شما به مدت ${store.settings.ipBanMinutes} دقیقه قفل و گزارش به رییس/فرمانده پایگاه ارسال شد.`,
+          retryAfterSeconds: retrySec,
+        });
+        return;
+      }
+      res.status(401).json({
+        error: `رمز عبور وارد شده صحیح نیست (${evt.attemptCount} از ${store.settings.maxFailedAttempts} خطا).`,
+      });
       return;
     }
 
-    delete store.auth.rateLimits[clientKey];
-    recordAudit(store, 'ورود موفق مدیر', 'نشست امن مدیریت صادر گردید.');
+    delete store.auth.rateLimits[clientIp];
+    recordAudit(store, 'ورود موفق مدیر', `نشست امن صادر شد (${clientIp})`);
     saveStore(store);
 
     const { token, payload } = await signAdminToken(IN_MEMORY_TOKEN_SECRET, 3600);
@@ -448,12 +654,179 @@ async function createServer() {
     res.json({
       news: store.news,
       notices: store.notices,
+      multimedia: store.multimedia,
       settings: store.settings,
       requests: store.requests,
       media: store.media,
       auditLogs: store.auditLogs,
+      ipBlocks: listActiveIpLocks(store.auth.ipBlocks),
+      incidents: store.auth.incidents,
       capabilities: { d1Bound: false, r2Bound: false },
     });
+  });
+
+  app.post('/api/admin/security/unblock', requireAdminMiddleware, (req, res) => {
+    const ip = typeof req.body?.ip === 'string' ? req.body.ip.trim() : '';
+    if (!ip) {
+      res.status(400).json({ error: 'نشانی IP مشخص نشده است.' });
+      return;
+    }
+    const store = loadStore();
+    delete store.auth.ipBlocks[ip];
+    delete store.auth.rateLimits[ip];
+    recordAudit(store, 'رفع مسدودیت IP', `قفل نشانی ${ip} توسط مدیر باز شد.`);
+    saveStore(store);
+    res.json({ ok: true, ipBlocks: listActiveIpLocks(store.auth.ipBlocks) });
+  });
+
+  app.post('/api/admin/security/block', requireAdminMiddleware, (req, res) => {
+    const ip = typeof req.body?.ip === 'string' ? req.body.ip.trim() : '';
+    const minutes = Math.max(5, Math.min(10080, Math.round(Number(req.body?.minutes) || 60)));
+    const reason = typeof req.body?.reason === 'string' && req.body.reason.trim()
+      ? req.body.reason.trim()
+      : 'مسدودسازی دستی توسط فرماندهی/مدیریت پایگاه';
+    if (!ip || ip.length < 3 || ip.length > 64) {
+      res.status(400).json({ error: 'نشانی IP معتبر وارد کنید.' });
+      return;
+    }
+    const store = loadStore();
+    const lockedUntilMs = Date.now() + minutes * 60 * 1000;
+    store.auth.ipBlocks[ip] = {
+      ip,
+      reason,
+      blockedAtIso: new Date().toISOString(),
+      lockedUntilMs,
+      attemptCount: 1,
+      source: 'manual',
+    };
+    recordAudit(store, 'مسدودسازی دستی IP', `${ip} به مدت ${minutes} دقیقه (${reason})`);
+    saveStore(store);
+    res.json({ ok: true, ipBlocks: listActiveIpLocks(store.auth.ipBlocks) });
+  });
+
+  app.post('/api/admin/security/incidents/read', requireAdminMiddleware, (req, res) => {
+    const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
+    const store = loadStore();
+    store.auth.incidents = store.auth.incidents.map((inc) =>
+      !id || inc.id === id ? { ...inc, status: 'reviewed' } : inc
+    );
+    saveStore(store);
+    res.json({ incidents: store.auth.incidents });
+  });
+
+  app.post('/api/admin/maintenance', requireAdminMiddleware, (req, res) => {
+    const store = loadStore();
+    const check = validatePortalSettings(
+      {
+        ...store.settings,
+        maintenanceMode: Boolean(req.body?.maintenanceMode),
+        maintenanceTitle:
+          typeof req.body?.maintenanceTitle === 'string'
+            ? req.body.maintenanceTitle
+            : store.settings.maintenanceTitle,
+        maintenanceMessage:
+          typeof req.body?.maintenanceMessage === 'string'
+            ? req.body.maintenanceMessage
+            : store.settings.maintenanceMessage,
+        maintenanceEta:
+          typeof req.body?.maintenanceEta === 'string'
+            ? req.body.maintenanceEta
+            : store.settings.maintenanceEta,
+      },
+      store.settings
+    );
+    if (!check.valid) {
+      res.status(400).json({ error: 'مقادیر حالت بروزرسانی نامعتبر است.', errors: check.errors });
+      return;
+    }
+    store.settings = check.sanitized;
+    recordAudit(
+      store,
+      check.sanitized.maintenanceMode ? 'فعال‌سازی حالت بروزرسانی' : 'پایان حالت بروزرسانی',
+      check.sanitized.maintenanceTitle
+    );
+    saveStore(store);
+    res.json({ settings: store.settings });
+  });
+
+  app.post('/api/admin/multimedia/:kind', requireAdminMiddleware, (req, res) => {
+    const kind = req.params.kind;
+    const store = loadStore();
+    const body = req.body ?? {};
+    if (kind === 'photos') {
+      const check = validatePhotoGalleryInput(body);
+      if (!check.valid) {
+        res.status(400).json({ error: check.error });
+        return;
+      }
+      const idx = store.multimedia.photos.findIndex((p) => p.id === check.sanitized.id);
+      if (idx >= 0) store.multimedia.photos[idx] = check.sanitized;
+      else store.multimedia.photos.unshift(check.sanitized);
+      recordAudit(store, 'مدیریت گالری تصاویر', check.sanitized.title);
+      saveStore(store);
+      res.json({ item: check.sanitized, multimedia: store.multimedia });
+      return;
+    }
+    if (kind === 'videos') {
+      const check = validateVideoReportInput(body);
+      if (!check.valid) {
+        res.status(400).json({ error: check.error });
+        return;
+      }
+      const idx = store.multimedia.videos.findIndex((v) => v.id === check.sanitized.id);
+      if (idx >= 0) store.multimedia.videos[idx] = check.sanitized;
+      else store.multimedia.videos.unshift(check.sanitized);
+      recordAudit(store, 'مدیریت گزارش ویدیویی', check.sanitized.title);
+      saveStore(store);
+      res.json({ item: check.sanitized, multimedia: store.multimedia });
+      return;
+    }
+    if (kind === 'audio') {
+      const check = validateAudioTrackInput(body);
+      if (!check.valid) {
+        res.status(400).json({ error: check.error });
+        return;
+      }
+      const idx = store.multimedia.audio.findIndex((a) => a.id === check.sanitized.id);
+      if (idx >= 0) store.multimedia.audio[idx] = check.sanitized;
+      else store.multimedia.audio.unshift(check.sanitized);
+      recordAudit(store, 'مدیریت صوت و پادکست', check.sanitized.title);
+      saveStore(store);
+      res.json({ item: check.sanitized, multimedia: store.multimedia });
+      return;
+    }
+    if (kind === 'publications') {
+      const check = validatePublicationInput(body);
+      if (!check.valid) {
+        res.status(400).json({ error: check.error });
+        return;
+      }
+      const idx = store.multimedia.publications.findIndex((p) => p.id === check.sanitized.id);
+      if (idx >= 0) store.multimedia.publications[idx] = check.sanitized;
+      else store.multimedia.publications.unshift(check.sanitized);
+      recordAudit(store, 'مدیریت نشریه پایگاه', check.sanitized.title);
+      saveStore(store);
+      res.json({ item: check.sanitized, multimedia: store.multimedia });
+      return;
+    }
+    res.status(404).json({ error: 'بخش چندرسانه‌ای نامعتبر است.' });
+  });
+
+  app.delete('/api/admin/multimedia/:kind/:id', requireAdminMiddleware, (req, res) => {
+    const { kind, id } = req.params;
+    const store = loadStore();
+    if (kind === 'photos') store.multimedia.photos = store.multimedia.photos.filter((x) => x.id !== id);
+    else if (kind === 'videos') store.multimedia.videos = store.multimedia.videos.filter((x) => x.id !== id);
+    else if (kind === 'audio') store.multimedia.audio = store.multimedia.audio.filter((x) => x.id !== id);
+    else if (kind === 'publications')
+      store.multimedia.publications = store.multimedia.publications.filter((x) => x.id !== id);
+    else {
+      res.status(404).json({ error: 'بخش چندرسانه‌ای نامعتبر است.' });
+      return;
+    }
+    recordAudit(store, 'حذف مورد چندرسانه‌ای', `${kind}: ${id}`);
+    saveStore(store);
+    res.json({ ok: true, multimedia: store.multimedia });
   });
 
   app.post('/api/admin/news', requireAdminMiddleware, (req, res) => {

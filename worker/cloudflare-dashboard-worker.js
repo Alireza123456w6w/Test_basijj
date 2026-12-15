@@ -218,7 +218,9 @@ function validateNewsInput(input) {
       readingMinutes,
       img,
       alt,
-      caption
+      caption,
+      hidden: Boolean(input.hidden),
+      pinned: Boolean(input.pinned)
     }
   };
 }
@@ -262,7 +264,8 @@ function validateNoticeInput(input) {
       location,
       schedule,
       actionServiceType,
-      actionLabel: actionServiceType ? (input.actionLabel ?? "").trim() || "\u062B\u0628\u062A \u062F\u0631 \u0645\u06CC\u0632 \u062E\u062F\u0645\u0627\u062A" : void 0
+      actionLabel: actionServiceType ? (input.actionLabel ?? "").trim() || "\u062B\u0628\u062A \u062F\u0631 \u0645\u06CC\u0632 \u062E\u062F\u0645\u0627\u062A" : void 0,
+      hidden: Boolean(input.hidden)
     }
   };
 }
@@ -284,10 +287,23 @@ function validatePortalSettings(input, fallback = INITIAL_PORTAL_SETTINGS) {
   if (address.length < 5 || address.length > 240) {
     errors.address = "\u0646\u0634\u0627\u0646\u06CC \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0645\u0639\u062A\u0628\u0631 \u0648\u0627\u0631\u062F \u0646\u0645\u0627\u06CC\u06CC\u062F.";
   }
+  const maintenanceTitle = (input.maintenanceTitle ?? fallback.maintenanceTitle).trim() || fallback.maintenanceTitle;
+  const maintenanceMessage = (input.maintenanceMessage ?? fallback.maintenanceMessage).trim() || fallback.maintenanceMessage;
+  if (maintenanceTitle.length > 140) {
+    errors.maintenanceTitle = "\u062A\u06CC\u062A\u0631 \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0646\u0628\u0627\u06CC\u062F \u0628\u06CC\u0634 \u0627\u0632 \u06F1\u06F4\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F.";
+  }
+  if (maintenanceMessage.length > 600) {
+    errors.maintenanceMessage = "\u0645\u062A\u0646 \u067E\u06CC\u0627\u0645 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0646\u0628\u0627\u06CC\u062F \u0628\u06CC\u0634 \u0627\u0632 \u06F6\u06F0\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F.";
+  }
   if (Object.keys(errors).length > 0) {
     return { valid: false, errors };
   }
   const featuredNewsIds = Array.isArray(input.featuredNewsIds) ? input.featuredNewsIds.map((id) => String(id).trim()).filter(Boolean).slice(0, 5) : fallback.featuredNewsIds;
+  const maxFailedAttempts = Math.max(2, Math.min(10, Math.round(Number(input.maxFailedAttempts ?? fallback.maxFailedAttempts) || 3)));
+  const ipBanMinutes = Math.max(5, Math.min(1440, Math.round(Number(input.ipBanMinutes ?? fallback.ipBanMinutes) || 30)));
+  const trimHandle = (incoming, prev) => incoming !== void 0 ? String(incoming).trim().slice(0, 120) : prev;
+  const nextEitaaHandle = trimHandle(input.eitaaHandle, fallback.eitaaHandle);
+  const nextEitaaDisplay = input.eitaaDisplay !== void 0 ? String(input.eitaaDisplay).trim().slice(0, 120) : nextEitaaHandle === fallback.eitaaHandle ? fallback.eitaaDisplay : nextEitaaHandle;
   return {
     valid: true,
     sanitized: {
@@ -299,25 +315,200 @@ function validatePortalSettings(input, fallback = INITIAL_PORTAL_SETTINGS) {
       footerDescription: (input.footerDescription ?? fallback.footerDescription).trim() || fallback.footerDescription,
       address,
       phone,
-      eitaaDisplay: (input.eitaaDisplay ?? fallback.eitaaDisplay).trim() || fallback.eitaaDisplay,
-      eitaaHandle: (input.eitaaHandle ?? fallback.eitaaHandle).trim() || fallback.eitaaHandle,
-      baleHandle: (input.baleHandle ?? fallback.baleHandle).trim() || fallback.baleHandle,
-      virastyHandle: (input.virastyHandle ?? fallback.virastyHandle).trim() || fallback.virastyHandle,
-      aparatHandle: (input.aparatHandle ?? fallback.aparatHandle).trim() || fallback.aparatHandle,
+      eitaaDisplay: nextEitaaDisplay,
+      eitaaHandle: nextEitaaHandle,
+      baleHandle: trimHandle(input.baleHandle, fallback.baleHandle),
+      rubikaHandle: trimHandle(input.rubikaHandle, fallback.rubikaHandle),
+      soroushHandle: trimHandle(input.soroushHandle, fallback.soroushHandle),
+      igapHandle: trimHandle(input.igapHandle, fallback.igapHandle),
+      gapHandle: trimHandle(input.gapHandle, fallback.gapHandle),
+      shadHandle: trimHandle(input.shadHandle, fallback.shadHandle),
+      virastyHandle: trimHandle(input.virastyHandle, fallback.virastyHandle),
+      aparatHandle: trimHandle(input.aparatHandle, fallback.aparatHandle),
       updatedDateJalali: (input.updatedDateJalali ?? fallback.updatedDateJalali).trim() || fallback.updatedDateJalali,
-      featuredNewsIds
+      featuredNewsIds,
+      maintenanceMode: Boolean(input.maintenanceMode),
+      maintenanceTitle,
+      maintenanceMessage,
+      maintenanceEta: (input.maintenanceEta ?? fallback.maintenanceEta).trim() || fallback.maintenanceEta,
+      showHero: input.showHero !== void 0 ? Boolean(input.showHero) : fallback.showHero,
+      showNotices: input.showNotices !== void 0 ? Boolean(input.showNotices) : fallback.showNotices,
+      showNews: input.showNews !== void 0 ? Boolean(input.showNews) : fallback.showNews,
+      showMultimedia: input.showMultimedia !== void 0 ? Boolean(input.showMultimedia) : fallback.showMultimedia,
+      showServices: input.showServices !== void 0 ? Boolean(input.showServices) : fallback.showServices,
+      maxFailedAttempts,
+      ipBanMinutes
+    }
+  };
+}
+function validatePhotoGalleryInput(input) {
+  const title = (input.title ?? "").trim();
+  if (title.length < 4 || title.length > 180) {
+    return { valid: false, error: "\u0639\u0646\u0648\u0627\u0646 \u06AF\u0632\u0627\u0631\u0634 \u062A\u0635\u0648\u06CC\u0631\u06CC \u0628\u0627\u06CC\u062F \u0628\u06CC\u0646 \u06F4 \u062A\u0627 \u06F1\u06F8\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F." };
+  }
+  const coverImg = (input.coverImg ?? "").trim() || PORTAL_IMAGES.jehadiAid;
+  if (!isSafeAssetOrHttpUrl(coverImg)) {
+    return { valid: false, error: "\u0646\u0634\u0627\u0646\u06CC \u062A\u0635\u0648\u06CC\u0631 \u062C\u0644\u062F \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." };
+  }
+  const framesRaw = Array.isArray(input.frames) && input.frames.length > 0 ? input.frames : [{ img: coverImg, caption: title }];
+  const frames = framesRaw.map((f) => ({ img: String(f.img || coverImg).trim(), caption: String(f.caption || title).trim() })).filter((f) => isSafeAssetOrHttpUrl(f.img));
+  if (frames.length === 0) {
+    return { valid: false, error: "\u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u062A\u0635\u0648\u06CC\u0631 \u0645\u0639\u062A\u0628\u0631 \u0628\u0631\u0627\u06CC \u06AF\u0627\u0644\u0631\u06CC \u0644\u0627\u0632\u0645 \u0627\u0633\u062A." };
+  }
+  return {
+    valid: true,
+    sanitized: {
+      id: (input.id ?? "").trim() || `photo-${Date.now()}`,
+      date: (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
+      photoCount: Math.max(frames.length, Number(input.photoCount) || frames.length),
+      title,
+      photographer: (input.photographer ?? "").trim() || "\u0648\u0627\u062D\u062F \u0631\u0633\u0627\u0646\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u06A9\u0646\u06AF\u0627\u0648\u0631",
+      coverImg,
+      alt: (input.alt ?? "").trim() || title,
+      frames
+    }
+  };
+}
+function parseVideoSource(rawInput) {
+  let candidate = String(rawInput ?? "").trim();
+  if (!candidate) return null;
+  const iframeSrcMatch = candidate.match(/src=["']([^"']+)["']/i);
+  if (iframeSrcMatch?.[1]) {
+    candidate = iframeSrcMatch[1].trim();
+  }
+  if (/^(javascript|data|vbscript):/i.test(candidate)) {
+    return null;
+  }
+  if (/^(?:www\.)?aparat\.com\//i.test(candidate)) {
+    candidate = `https://${candidate}`;
+  }
+  if (candidate.startsWith("/") && !candidate.startsWith("//")) {
+    return isSafeAssetOrHttpUrl(candidate) ? { kind: "direct_video", src: candidate } : null;
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (host === "aparat.com" || host.endsWith(".aparat.com")) {
+      const patterns = [
+        /^\/v\/([a-zA-Z0-9_-]{3,32})(?:\/.*)?$/,
+        /^\/embed\/([a-zA-Z0-9_-]{3,32})(?:\/.*)?$/,
+        /^\/video\/video\/embed\/videohash\/([a-zA-Z0-9_-]{3,32})(?:\/.*)?$/i
+      ];
+      for (const rx of patterns) {
+        const match = parsed.pathname.match(rx);
+        if (match?.[1]) {
+          const videoId = match[1];
+          return {
+            kind: "aparat",
+            videoId,
+            embedUrl: `https://www.aparat.com/video/video/embed/videohash/${videoId}/vt/frame`,
+            watchUrl: `https://www.aparat.com/v/${videoId}`
+          };
+        }
+      }
+      return null;
+    }
+    return { kind: "direct_video", src: parsed.toString() };
+  } catch {
+    return null;
+  }
+}
+function validateVideoReportInput(input) {
+  const title = (input.title ?? "").trim();
+  if (title.length < 4 || title.length > 180) {
+    return { valid: false, error: "\u0639\u0646\u0648\u0627\u0646 \u06AF\u0632\u0627\u0631\u0634 \u0648\u06CC\u062F\u06CC\u0648\u06CC\u06CC \u0628\u0627\u06CC\u062F \u0628\u06CC\u0646 \u06F4 \u062A\u0627 \u06F1\u06F8\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F." };
+  }
+  const thumbnail = (input.thumbnail ?? "").trim() || PORTAL_IMAGES.heroCommemoration;
+  if (!isSafeAssetOrHttpUrl(thumbnail)) {
+    return { valid: false, error: "\u0646\u0634\u0627\u0646\u06CC \u062A\u0635\u0648\u06CC\u0631 \u0628\u0646\u062F\u0627\u0646\u06AF\u0634\u062A\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." };
+  }
+  const rawVideoUrl = (input.aparatUrl ?? "").trim();
+  let normalizedVideoUrl;
+  if (rawVideoUrl) {
+    const parsed = parseVideoSource(rawVideoUrl);
+    if (!parsed) {
+      return { valid: false, error: "\u0644\u06CC\u0646\u06A9 \u0648\u06CC\u062F\u06CC\u0648\u06CC \u0622\u067E\u0627\u0631\u0627\u062A \u06CC\u0627 \u0646\u0634\u0627\u0646\u06CC \u0645\u0633\u062A\u0642\u06CC\u0645 \u0648\u06CC\u062F\u06CC\u0648 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." };
+    }
+    normalizedVideoUrl = parsed.kind === "aparat" ? parsed.watchUrl : parsed.src;
+  }
+  const summary = (input.summary ?? "").trim() || title;
+  return {
+    valid: true,
+    sanitized: {
+      id: (input.id ?? "").trim() || `video-${Date.now()}`,
+      kindLabel: (input.kindLabel ?? "").trim() || "\u06AF\u0632\u0627\u0631\u0634 \u062E\u0628\u0631\u06CC",
+      duration: (input.duration ?? "").trim() || "\u06F0\u06F5:\u06F0\u06F0",
+      date: (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
+      title,
+      summary,
+      thumbnail,
+      alt: (input.alt ?? "").trim() || title,
+      aparatUrl: normalizedVideoUrl,
+      chapters: Array.isArray(input.chapters) && input.chapters.length > 0 ? input.chapters.map((c) => ({ time: String(c.time || "\u06F0\u06F0:\u06F0\u06F0"), label: String(c.label || title) })) : [{ time: "\u06F0\u06F0:\u06F0\u06F0", label: title }],
+      transcript: (input.transcript ?? "").trim() || summary
+    }
+  };
+}
+function validateAudioTrackInput(input) {
+  const title = (input.title ?? "").trim();
+  if (title.length < 4 || title.length > 180) {
+    return { valid: false, error: "\u0639\u0646\u0648\u0627\u0646 \u0641\u0627\u06CC\u0644 \u0635\u0648\u062A\u06CC \u0628\u0627\u06CC\u062F \u0628\u06CC\u0646 \u06F4 \u062A\u0627 \u06F1\u06F8\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F." };
+  }
+  return {
+    valid: true,
+    sanitized: {
+      id: (input.id ?? "").trim() || `audio-${Date.now()}`,
+      icon: input.icon === "mic" ? "mic" : "headphones",
+      title,
+      duration: (input.duration ?? "").trim() || "\u06F0\u06F5:\u06F0\u06F0",
+      durationSeconds: Math.max(30, Math.min(7200, Math.round(Number(input.durationSeconds) || 300))),
+      date: (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
+      speaker: (input.speaker ?? "").trim() || "\u0648\u0627\u062D\u062F \u0641\u0631\u0647\u0646\u06AF\u06CC \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628",
+      description: (input.description ?? "").trim() || title,
+      baseFreqHz: Number(input.baseFreqHz) || 260
+    }
+  };
+}
+function validatePublicationInput(input) {
+  const title = (input.title ?? "").trim();
+  if (title.length < 3 || title.length > 150) {
+    return { valid: false, error: "\u0639\u0646\u0648\u0627\u0646 \u0646\u0634\u0631\u06CC\u0647 \u0628\u0627\u06CC\u062F \u0628\u06CC\u0646 \u06F3 \u062A\u0627 \u06F1\u06F5\u06F0 \u06A9\u0627\u0631\u0627\u06A9\u062A\u0631 \u0628\u0627\u0634\u062F." };
+  }
+  const coverImg = (input.coverImg ?? "").trim() || PORTAL_IMAGES.pubCover;
+  if (!isSafeAssetOrHttpUrl(coverImg)) {
+    return { valid: false, error: "\u0646\u0634\u0627\u0646\u06CC \u062A\u0635\u0648\u06CC\u0631 \u062C\u0644\u062F \u0646\u0634\u0631\u06CC\u0647 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A." };
+  }
+  const id = (input.id ?? "").trim() || `pub-${Date.now()}`;
+  const rawHighlights = Array.isArray(input.highlights) ? input.highlights.map((h) => String(h).trim()).filter(Boolean) : [];
+  return {
+    valid: true,
+    sanitized: {
+      id,
+      issueLabel: (input.issueLabel ?? "").trim() || "\u0634\u0645\u0627\u0631\u0647 \u0648\u06CC\u0698\u0647 \u06F1\u06F4\u06F0\u06F5",
+      title,
+      subtitle: (input.subtitle ?? "").trim() || "\u0648\u06CC\u0698\u0647\u200C\u0646\u0627\u0645\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0645\u0642\u0627\u0648\u0645\u062A \u0628\u0633\u06CC\u062C \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628",
+      pages: Math.max(1, Math.min(500, Math.round(Number(input.pages) || 12))),
+      fileSizeKb: Math.max(10, Math.min(5e4, Math.round(Number(input.fileSizeKb) || 350))),
+      coverImg,
+      alt: (input.alt ?? "").trim() || title,
+      highlights: rawHighlights.length > 0 ? rawHighlights : [title],
+      pdfFileName: sanitizeMediaFilename((input.pdfFileName ?? "").trim() || `${id}.pdf`) || `${id}.pdf`
     }
   };
 }
 function buildHeroSlidesFromNews(news, featuredNewsIds = []) {
+  const visibleNews = news.filter((n) => !n.hidden);
   const chosen = [];
   for (const id of featuredNewsIds) {
-    const match = news.find((n) => n.id === id);
+    const match = visibleNews.find((n) => n.id === id);
     if (match && !chosen.some((c) => c.id === match.id)) {
       chosen.push(match);
     }
   }
-  for (const article of news) {
+  for (const article of visibleNews) {
     if (chosen.length >= 3) break;
     if (!chosen.some((c) => c.id === article.id)) {
       chosen.push(article);
@@ -727,10 +918,26 @@ var INITIAL_PORTAL_SETTINGS = {
   eitaaDisplay: "basij_dastgheib_kangavar@eitaa",
   eitaaHandle: "@basij_dastgheib_kangavar",
   baleHandle: "@dastgheib_kangavar_bot",
+  rubikaHandle: "",
+  soroushHandle: "",
+  igapHandle: "",
+  gapHandle: "",
+  shadHandle: "",
   virastyHandle: "@basij_kangavar",
   aparatHandle: "aparat.com/dastgheib_kangavar",
   updatedDateJalali: "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
-  featuredNewsIds: ["news-0", "news-1", "news-2"]
+  featuredNewsIds: ["news-0", "news-1", "news-2"],
+  maintenanceMode: false,
+  maintenanceTitle: "\u062F\u0631\u06AF\u0627\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0648 \u0627\u0631\u062A\u0642\u0627\u06CC \u0641\u0646\u06CC \u0627\u0633\u062A",
+  maintenanceMessage: "\u0636\u0645\u0646 \u067E\u0648\u0632\u0634 \u0627\u0632 \u0627\u0647\u0627\u0644\u06CC \u0645\u062D\u062A\u0631\u0645 \u0645\u062D\u0644\u0647\u060C \u0628\u062E\u0634\u200C\u0647\u0627\u06CC \u0641\u0646\u06CC \u0648 \u062E\u062F\u0645\u0627\u062A\u06CC \u062F\u0631\u06AF\u0627\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0645\u0642\u0627\u0648\u0645\u062A \u0628\u0633\u06CC\u062C \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628 \u06A9\u0646\u06AF\u0627\u0648\u0631 \u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0627\u0633\u062A \u0648 \u0628\u0647\u200C\u0632\u0648\u062F\u06CC \u0628\u0627 \u0627\u0645\u06A9\u0627\u0646\u0627\u062A \u062C\u062F\u06CC\u062F \u062F\u0631 \u062F\u0633\u062A\u0631\u0633 \u062E\u0648\u0627\u0647\u062F \u0628\u0648\u062F.",
+  maintenanceEta: "\u0632\u0645\u0627\u0646 \u062A\u0642\u0631\u06CC\u0628\u06CC \u0628\u0627\u0632\u06AF\u0634\u062A: \u062A\u0627 \u0633\u0627\u0639\u0627\u062A\u06CC \u062F\u06CC\u06AF\u0631",
+  showHero: true,
+  showNotices: true,
+  showNews: true,
+  showMultimedia: true,
+  showServices: true,
+  maxFailedAttempts: 3,
+  ipBanMinutes: 30
 };
 
 // src/utils/portalSecurity.ts
@@ -902,16 +1109,6 @@ function generateRandomSecretHex(byteLength = 32) {
   globalThis.crypto.getRandomValues(bytes);
   return toHex(bytes);
 }
-function checkLoginRateLimit(state, nowMs = Date.now()) {
-  if (!state) return { allowed: true };
-  if (state.lockedUntilMs > nowMs) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((state.lockedUntilMs - nowMs) / 1e3))
-    };
-  }
-  return { allowed: true };
-}
 function nextFailedRateLimitState(prev, nowMs = Date.now(), maxAttempts = 5, lockDurationMs = 15 * 60 * 1e3) {
   const activeCount = prev && prev.lockedUntilMs <= nowMs && prev.failedCount >= maxAttempts ? 0 : prev?.failedCount ?? 0;
   const nextCount = activeCount + 1;
@@ -919,6 +1116,291 @@ function nextFailedRateLimitState(prev, nowMs = Date.now(), maxAttempts = 5, loc
     failedCount: nextCount,
     lockedUntilMs: nextCount >= maxAttempts ? nowMs + lockDurationMs : 0
   };
+}
+var PERSIAN_DIGITS_MAP = {
+  "\u06F0": "0",
+  "\u06F1": "1",
+  "\u06F2": "2",
+  "\u06F3": "3",
+  "\u06F4": "4",
+  "\u06F5": "5",
+  "\u06F6": "6",
+  "\u06F7": "7",
+  "\u06F8": "8",
+  "\u06F9": "9",
+  "\u0660": "0",
+  "\u0661": "1",
+  "\u0662": "2",
+  "\u0663": "3",
+  "\u0664": "4",
+  "\u0665": "5",
+  "\u0666": "6",
+  "\u0667": "7",
+  "\u0668": "8",
+  "\u0669": "9"
+};
+var EN_TO_FA_DIGITS = ["\u06F0", "\u06F1", "\u06F2", "\u06F3", "\u06F4", "\u06F5", "\u06F6", "\u06F7", "\u06F8", "\u06F9"];
+function normalizeChallengeDigits(input) {
+  return (input || "").trim().split("").map((ch) => PERSIAN_DIGITS_MAP[ch] ?? ch).join("").replace(/\s+/g, "");
+}
+function toPersianChallengeDigits(num) {
+  return String(num).split("").map((ch) => ch >= "0" && ch <= "9" ? EN_TO_FA_DIGITS[Number(ch)] : ch).join("");
+}
+async function sha256Hex(value) {
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", textEncoder.encode(value));
+  return toHex(new Uint8Array(digest));
+}
+function buildCaptchaSvgMarkup(expressionFa, seedBytes) {
+  const x1 = 10 + seedBytes[0] % 35;
+  const y1 = 12 + seedBytes[1] % 28;
+  const x2 = 120 + seedBytes[2] % 55;
+  const y2 = 14 + seedBytes[3] % 28;
+  const rot = seedBytes[4] % 9 - 4;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 210 54" width="210" height="54" role="img" aria-label="\u06A9\u062F \u0627\u0645\u0646\u06CC\u062A\u06CC \u0639\u062F\u062F\u06CC">
+  <rect width="210" height="54" rx="6" fill="#F2F4F1" stroke="#C5CDC4" />
+  <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#9AA89B" stroke-width="1.3" stroke-dasharray="4 3" />
+  <line x1="16" y1="42" x2="192" y2="14" stroke="#B68D3E" stroke-width="1" opacity="0.55" />
+  <circle cx="${30 + seedBytes[5] % 140}" cy="${14 + seedBytes[6] % 26}" r="2" fill="#0B3D2E" opacity="0.25" />
+  <circle cx="${40 + seedBytes[7] % 140}" cy="${14 + seedBytes[8] % 26}" r="2" fill="#B68D3E" opacity="0.35" />
+  <text x="105" y="34" text-anchor="middle" font-family="Vazirmatn, Tahoma, sans-serif" font-size="21" font-weight="700" fill="#0B3D2E" transform="rotate(${rot} 105 27)">${expressionFa}</text>
+</svg>`;
+}
+async function createBotChallenge(secret, clientIp, ttlSeconds = 300, nowMs = Date.now()) {
+  const rand = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(rand);
+  const opPick = rand[0] % 3;
+  let a = 3 + rand[1] % 14;
+  let b = 2 + rand[2] % 9;
+  let answer = 0;
+  let expr = "";
+  if (opPick === 0) {
+    answer = a + b;
+    expr = `${toPersianChallengeDigits(a)} + ${toPersianChallengeDigits(b)} = \u061F`;
+  } else if (opPick === 1) {
+    if (a < b) {
+      const tmp = a;
+      a = b + 2;
+      b = tmp;
+    }
+    answer = a - b;
+    expr = `${toPersianChallengeDigits(a)} \u2212 ${toPersianChallengeDigits(b)} = \u061F`;
+  } else {
+    a = 2 + rand[1] % 7;
+    b = 2 + rand[2] % 7;
+    answer = a * b;
+    expr = `${toPersianChallengeDigits(a)} \xD7 ${toPersianChallengeDigits(b)} = \u061F`;
+  }
+  const nonce = toHex(rand.slice(3, 12));
+  const answerHash = await sha256Hex(`${nonce}:${String(answer)}`);
+  const ipHash = await sha256Hex(`ip:${clientIp || "unknown"}:${secret.slice(0, 8)}`);
+  const payload = {
+    nonce,
+    iatMs: nowMs,
+    expMs: nowMs + ttlSeconds * 1e3,
+    answerHash,
+    ipHash
+  };
+  const payloadB64 = toBase64Url(textEncoder.encode(JSON.stringify(payload)));
+  const key = await importHmacKey(secret);
+  const sig = new Uint8Array(await globalThis.crypto.subtle.sign("HMAC", key, textEncoder.encode(payloadB64)));
+  const sigB64 = toBase64Url(sig);
+  return {
+    challengeToken: `${payloadB64}.${sigB64}`,
+    promptText: `\u062D\u0627\u0635\u0644 \u0639\u0628\u0627\u0631\u062A ${expr}`,
+    svgMarkup: buildCaptchaSvgMarkup(expr, rand),
+    expiresInSeconds: ttlSeconds
+  };
+}
+async function verifyBotChallenge(input) {
+  const nowMs = input.nowMs ?? Date.now();
+  const minElapsedMs = input.minElapsedMs ?? 1200;
+  if (typeof input.honeypot === "string" && input.honeypot.trim().length > 0) {
+    return {
+      ok: false,
+      botSuspected: true,
+      reason: "honeypot_trap",
+      error: "\u0631\u0641\u062A\u0627\u0631 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0631\u0628\u0627\u062A \u0634\u0646\u0627\u0633\u0627\u06CC\u06CC \u0634\u062F \u0648 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u0633\u062F\u0648\u062F \u06AF\u0631\u062F\u06CC\u062F."
+    };
+  }
+  if (!input.challengeToken || !input.secret) {
+    return {
+      ok: false,
+      botSuspected: true,
+      reason: "missing_challenge",
+      error: "\u062A\u0648\u06A9\u0646 \u06A9\u067E\u0686\u0627\u06CC \u0627\u0645\u0646\u06CC\u062A\u06CC \u0627\u0631\u0633\u0627\u0644 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A."
+    };
+  }
+  const parts = input.challengeToken.split(".");
+  if (parts.length !== 2) {
+    return {
+      ok: false,
+      botSuspected: true,
+      reason: "malformed_challenge",
+      error: "\u06A9\u062F \u0686\u0627\u0644\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A."
+    };
+  }
+  const [payloadB64, sigB64] = parts;
+  try {
+    const key = await importHmacKey(input.secret);
+    const sigBytes = fromBase64Url(sigB64);
+    const expectedSig = new Uint8Array(
+      await globalThis.crypto.subtle.sign("HMAC", key, textEncoder.encode(payloadB64))
+    );
+    if (!constantTimeEqualBytes(sigBytes, expectedSig)) {
+      return {
+        ok: false,
+        botSuspected: true,
+        reason: "invalid_challenge_signature",
+        error: "\u0627\u0645\u0636\u0627\u06CC \u06A9\u062F \u0627\u0645\u0646\u06CC\u062A\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A."
+      };
+    }
+    const payload = JSON.parse(textDecoder.decode(fromBase64Url(payloadB64)));
+    if (typeof payload.nonce !== "string" || typeof payload.iatMs !== "number" || typeof payload.expMs !== "number" || typeof payload.answerHash !== "string" || typeof payload.ipHash !== "string") {
+      return {
+        ok: false,
+        botSuspected: true,
+        reason: "corrupted_challenge",
+        error: "\u0633\u0627\u062E\u062A\u0627\u0631 \u0686\u0627\u0644\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A."
+      };
+    }
+    if (payload.expMs <= nowMs) {
+      return {
+        ok: false,
+        botSuspected: false,
+        reason: "expired_challenge",
+        error: "\u06A9\u062F \u0627\u0645\u0646\u06CC\u062A\u06CC \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u06A9\u062F \u062C\u062F\u06CC\u062F \u062F\u0631\u06CC\u0627\u0641\u062A \u06A9\u0646\u06CC\u062F."
+      };
+    }
+    const expectedIpHash = await sha256Hex(`ip:${input.clientIp || "unknown"}:${input.secret.slice(0, 8)}`);
+    if (!constantTimeEqualText(payload.ipHash, expectedIpHash)) {
+      return {
+        ok: false,
+        botSuspected: true,
+        reason: "ip_mismatch_challenge",
+        error: "\u062A\u0637\u0627\u0628\u0642 IP \u062F\u0631 \u0628\u0631\u0631\u0633\u06CC \u0636\u062F\u0631\u0628\u0627\u062A \u0631\u062F \u0634\u062F. \u0644\u0637\u0641\u0627\u064B \u06A9\u062F \u0627\u0645\u0646\u06CC\u062A\u06CC \u062C\u062F\u06CC\u062F \u062F\u0631\u06CC\u0627\u0641\u062A \u06A9\u0646\u06CC\u062F."
+      };
+    }
+    if (Array.isArray(input.usedNonces) && input.usedNonces.includes(payload.nonce)) {
+      return {
+        ok: false,
+        botSuspected: true,
+        reason: "replayed_challenge",
+        error: "\u0627\u0632 \u0627\u06CC\u0646 \u06A9\u062F \u0627\u0645\u0646\u06CC\u062A\u06CC \u0642\u0628\u0644\u0627\u064B \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0634\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B \u06A9\u062F \u062C\u062F\u06CC\u062F \u0628\u06AF\u06CC\u0631\u06CC\u062F."
+      };
+    }
+    if (nowMs - payload.iatMs < minElapsedMs) {
+      return {
+        ok: false,
+        botSuspected: true,
+        reason: "fast_bot_submission",
+        error: "\u0627\u0631\u0633\u0627\u0644 \u0628\u06CC\u0634 \u0627\u0632 \u062D\u062F \u0633\u0631\u06CC\u0639 \u0641\u0631\u0645 \u0628\u0647 \u0639\u0646\u0648\u0627\u0646 \u0631\u0641\u062A\u0627\u0631 \u0631\u0628\u0627\u062A \u062A\u0634\u062E\u06CC\u0635 \u062F\u0627\u062F\u0647 \u0634\u062F."
+      };
+    }
+    const normalizedAnswer = normalizeChallengeDigits(input.captchaAnswer);
+    if (!normalizedAnswer) {
+      return {
+        ok: false,
+        botSuspected: false,
+        reason: "empty_captcha",
+        error: "\u067E\u0627\u0633\u062E \u067E\u0631\u0633\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC \u0636\u062F\u0631\u0628\u0627\u062A \u0631\u0627 \u0648\u0627\u0631\u062F \u0646\u0645\u0627\u06CC\u06CC\u062F."
+      };
+    }
+    const candidateHash = await sha256Hex(`${payload.nonce}:${normalizedAnswer}`);
+    if (!constantTimeEqualText(candidateHash, payload.answerHash)) {
+      return {
+        ok: false,
+        botSuspected: false,
+        reason: "wrong_captcha",
+        error: "\u067E\u0627\u0633\u062E \u067E\u0631\u0633\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC \u0646\u0627\u062F\u0631\u0633\u062A \u0627\u0633\u062A."
+      };
+    }
+    return { ok: true, nonce: payload.nonce };
+  } catch {
+    return {
+      ok: false,
+      botSuspected: true,
+      reason: "challenge_parse_error",
+      error: "\u0628\u0631\u0631\u0633\u06CC \u0627\u0645\u0646\u06CC\u062A\u06CC \u0636\u062F\u0631\u0628\u0627\u062A \u0628\u0627 \u062E\u0637\u0627 \u0645\u0648\u0627\u062C\u0647 \u0634\u062F."
+    };
+  }
+}
+function isIpLocked(ipBlocks, ip, nowMs = Date.now()) {
+  if (!ipBlocks || !ip) return { locked: false };
+  const rec = ipBlocks[ip];
+  if (!rec) return { locked: false };
+  if (rec.lockedUntilMs > nowMs) {
+    return {
+      locked: true,
+      record: rec,
+      retryAfterSeconds: Math.max(1, Math.ceil((rec.lockedUntilMs - nowMs) / 1e3))
+    };
+  }
+  return { locked: false };
+}
+function listActiveIpLocks(ipBlocks, nowMs = Date.now()) {
+  if (!ipBlocks) return [];
+  return Object.values(ipBlocks).filter((rec) => rec.lockedUntilMs > nowMs).sort((a, b) => b.lockedUntilMs - a.lockedUntilMs);
+}
+function recordUnauthorizedSecurityEvent(params) {
+  const nowMs = params.nowMs ?? Date.now();
+  const maxAttempts = Math.max(1, Math.min(20, params.maxFailedAttempts ?? 3));
+  const banDurationMs = Math.max(1, Math.min(1440, params.ipBanMinutes ?? 30)) * 60 * 1e3;
+  const prev = params.rateLimits[params.ip];
+  const nextState = params.immediateLock ? { failedCount: (prev?.failedCount ?? 0) + 1, lockedUntilMs: nowMs + banDurationMs } : nextFailedRateLimitState(prev, nowMs, maxAttempts, banDurationMs);
+  params.rateLimits[params.ip] = nextState;
+  const lockedNow = nextState.lockedUntilMs > nowMs;
+  const nowIso = new Date(nowMs).toISOString();
+  if (lockedNow) {
+    params.ipBlocks[params.ip] = {
+      ip: params.ip,
+      reason: params.detail,
+      blockedAtIso: nowIso,
+      lockedUntilMs: nextState.lockedUntilMs,
+      attemptCount: nextState.failedCount,
+      source: "auto"
+    };
+  }
+  const rand = new Uint8Array(3);
+  globalThis.crypto.getRandomValues(rand);
+  const incident = {
+    id: `inc-${nowMs}-${toHex(rand)}`,
+    severity: params.immediateLock || lockedNow ? "critical" : params.type === "bot_detected" ? "high" : "medium",
+    type: lockedNow && params.type !== "bot_detected" ? "ip_locked" : params.type,
+    ip: params.ip,
+    userAgent: (params.userAgent || "\u0646\u0627\u0645\u0634\u062E\u0635").slice(0, 140),
+    detail: lockedNow ? `${params.detail} (IP \u0628\u0647 \u0645\u062F\u062A ${Math.round(banDurationMs / 6e4)} \u062F\u0642\u06CC\u0642\u0647 \u0642\u0641\u0644 \u0634\u062F)` : params.detail,
+    timestampIso: nowIso,
+    lockedUntilIso: lockedNow ? new Date(nextState.lockedUntilMs).toISOString() : void 0,
+    attemptCount: nextState.failedCount,
+    status: "unread"
+  };
+  params.incidents.unshift(incident);
+  if (params.incidents.length > 80) {
+    params.incidents.length = 80;
+  }
+  return {
+    lockedNow,
+    lockedUntilMs: nextState.lockedUntilMs,
+    attemptCount: nextState.failedCount,
+    incident
+  };
+}
+var BOT_REASON_FA = {
+  honeypot_trap: "\u062A\u0644\u0647 \u062E\u0648\u062F\u06A9\u0627\u0631 \u0631\u0628\u0627\u062A (\u067E\u0631 \u0634\u062F\u0646 \u0641\u06CC\u0644\u062F \u067E\u0646\u0647\u0627\u0646)",
+  fast_bot_submission: "\u0627\u0631\u0633\u0627\u0644 \u063A\u06CC\u0631\u0639\u0627\u062F\u06CC \u0648 \u0628\u06CC\u0634 \u0627\u0632 \u062D\u062F \u0633\u0631\u06CC\u0639 \u0631\u0628\u0627\u062A",
+  ip_mismatch_challenge: "\u0639\u062F\u0645 \u062A\u0637\u0627\u0628\u0642 \u0646\u0634\u0627\u0646\u06CC IP \u0628\u0627 \u0686\u0627\u0644\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC",
+  replayed_challenge: "\u062A\u0644\u0627\u0634 \u0628\u0631\u0627\u06CC \u0627\u0633\u062A\u0641\u0627\u062F\u0647 \u0645\u062C\u062F\u062F \u0627\u0632 \u06A9\u062F \u0627\u0645\u0646\u06CC\u062A\u06CC \u0642\u0628\u0644\u06CC",
+  invalid_challenge_signature: "\u0627\u0645\u0636\u0627\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u062F\u0631 \u062A\u0648\u06A9\u0646 \u0636\u062F\u0631\u0628\u0627\u062A",
+  malformed_challenge: "\u0633\u0627\u062E\u062A\u0627\u0631 \u062F\u0633\u062A\u06A9\u0627\u0631\u06CC\u200C\u0634\u062F\u0647 \u0686\u0627\u0644\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC",
+  corrupted_challenge: "\u0627\u0637\u0644\u0627\u0639\u0627\u062A \u0646\u0627\u0642\u0635 \u062F\u0631 \u062A\u0648\u06A9\u0646 \u0686\u0627\u0644\u0634",
+  missing_challenge: "\u0646\u0628\u0648\u062F \u062A\u0648\u06A9\u0646 \u0686\u0627\u0644\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC",
+  expired_challenge: "\u0627\u0646\u0642\u0636\u0627\u06CC \u0632\u0645\u0627\u0646 \u06A9\u062F \u0627\u0645\u0646\u06CC\u062A\u06CC",
+  empty_captcha: "\u062E\u0627\u0644\u06CC \u0628\u0648\u062F\u0646 \u067E\u0627\u0633\u062E \u067E\u0631\u0633\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC",
+  wrong_captcha: "\u067E\u0627\u0633\u062E \u0646\u0627\u062F\u0631\u0633\u062A \u0628\u0647 \u067E\u0631\u0633\u0634 \u0636\u062F\u0631\u0628\u0627\u062A",
+  challenge_parse_error: "\u062E\u0637\u0627 \u062F\u0631 \u067E\u0631\u062F\u0627\u0632\u0634 \u0686\u0627\u0644\u0634 \u0627\u0645\u0646\u06CC\u062A\u06CC"
+};
+function formatBotReasonFa(reason) {
+  return BOT_REASON_FA[reason] ?? "\u0631\u0641\u062A\u0627\u0631 \u0645\u0634\u06A9\u0648\u06A9 \u062F\u0631 \u0627\u062D\u0631\u0627\u0632 \u0647\u0648\u06CC\u062A";
 }
 
 // src/utils/pdfBuilder.ts
@@ -1031,10 +1513,27 @@ var memoryRequests = new Map(
 );
 var memoryNews = [...INITIAL_NEWS];
 var memoryNotices = [...INITIAL_NOTICES];
+var memoryMultimedia = {
+  photos: [...INITIAL_PHOTO_REPORTS],
+  videos: [...INITIAL_VIDEO_REPORTS],
+  audio: [...INITIAL_AUDIO_TRACKS],
+  publications: [...INITIAL_PUBLICATIONS]
+};
+var memoryVisibility = {
+  hiddenNewsIds: [],
+  pinnedNewsIds: [],
+  hiddenNoticeIds: []
+};
 var memorySettings = { ...INITIAL_PORTAL_SETTINGS };
 var memoryAuditLogs = [];
 var memoryMedia = /* @__PURE__ */ new Map();
-var memoryAuth = { rateLimits: {}, revokedJtis: [] };
+var memoryAuth = {
+  rateLimits: {},
+  ipBlocks: {},
+  incidents: [],
+  usedChallengeNonces: [],
+  revokedJtis: []
+};
 var ephemeralSigningSecret = "";
 var memorySequence = 1003;
 function publicCorsHeaders(request, env) {
@@ -1094,6 +1593,15 @@ function jsonResponse(data, status = 200, headersMap = {}, cacheSeconds = 0) {
   }
   return new Response(JSON.stringify(data), { status, headers });
 }
+async function checkD1Connected(env) {
+  if (!env.DB) return false;
+  try {
+    const row = await env.DB.prepare("SELECT 1 AS ok").first();
+    return Number(row?.ok) === 1;
+  } catch {
+    return false;
+  }
+}
 async function getKvValue(env, key) {
   if (env.DB) {
     try {
@@ -1152,6 +1660,9 @@ async function loadAuthState(env) {
     return {
       passwordHash: stored.passwordHash,
       rateLimits: stored.rateLimits ?? {},
+      ipBlocks: stored.ipBlocks ?? {},
+      incidents: Array.isArray(stored.incidents) ? stored.incidents.slice(0, 80) : [],
+      usedChallengeNonces: Array.isArray(stored.usedChallengeNonces) ? stored.usedChallengeNonces.slice(-100) : [],
       revokedJtis: Array.isArray(stored.revokedJtis) ? stored.revokedJtis.slice(-50) : []
     };
   }
@@ -1164,6 +1675,44 @@ async function saveAuthState(env, state) {
       await setKvValue(env, "admin_auth", state);
     } catch {
     }
+  }
+}
+async function getVisibilityFlags(env) {
+  const stored = await getKvValue(env, "portal_visibility");
+  if (stored) {
+    return {
+      hiddenNewsIds: Array.isArray(stored.hiddenNewsIds) ? stored.hiddenNewsIds : [],
+      pinnedNewsIds: Array.isArray(stored.pinnedNewsIds) ? stored.pinnedNewsIds : [],
+      hiddenNoticeIds: Array.isArray(stored.hiddenNoticeIds) ? stored.hiddenNoticeIds : []
+    };
+  }
+  return memoryVisibility;
+}
+async function saveVisibilityFlags(env, flags) {
+  memoryVisibility = flags;
+  if (env.DB || env.PORTAL_KV) {
+    try {
+      await setKvValue(env, "portal_visibility", flags);
+    } catch {
+    }
+  }
+}
+async function getMultimedia(env) {
+  const stored = await getKvValue(env, "portal_multimedia");
+  if (stored) {
+    return {
+      photos: Array.isArray(stored.photos) ? stored.photos : [...INITIAL_PHOTO_REPORTS],
+      videos: Array.isArray(stored.videos) ? stored.videos : [...INITIAL_VIDEO_REPORTS],
+      audio: Array.isArray(stored.audio) ? stored.audio : [...INITIAL_AUDIO_TRACKS],
+      publications: Array.isArray(stored.publications) ? stored.publications : [...INITIAL_PUBLICATIONS]
+    };
+  }
+  return memoryMultimedia;
+}
+async function saveMultimedia(env, dataset) {
+  memoryMultimedia = dataset;
+  if (env.DB || env.PORTAL_KV) {
+    await setKvValue(env, "portal_multimedia", dataset);
   }
 }
 async function appendAuditLog(env, action, detail, actor = "\u0645\u062F\u06CC\u0631 \u067E\u0627\u06CC\u06AF\u0627\u0647") {
@@ -1213,6 +1762,8 @@ async function saveSettings(env, settings) {
   await setKvValue(env, "portal_settings", settings);
 }
 async function getNewsList(env) {
+  const flags = await getVisibilityFlags(env);
+  let items = memoryNews;
   if (env.DB) {
     try {
       const res = await env.DB.prepare(
@@ -1220,7 +1771,7 @@ async function getNewsList(env) {
          FROM news_articles ORDER BY sort_order ASC, updated_at_iso DESC`
       ).all();
       if (res.results.length > 0) {
-        return res.results.map((r) => ({
+        items = res.results.map((r) => ({
           id: String(r.id),
           date: String(r.date_jalali),
           category: String(r.category),
@@ -1238,7 +1789,11 @@ async function getNewsList(env) {
     } catch {
     }
   }
-  return memoryNews;
+  return items.map((item) => ({
+    ...item,
+    hidden: flags.hiddenNewsIds.includes(item.id) || Boolean(item.hidden),
+    pinned: flags.pinnedNewsIds.includes(item.id) || Boolean(item.pinned)
+  }));
 }
 async function ensureNewsSeededInDb(env) {
   if (!env.DB) return;
@@ -1270,6 +1825,8 @@ async function ensureNewsSeededInDb(env) {
   }
 }
 async function getNoticesList(env) {
+  const flags = await getVisibilityFlags(env);
+  let items = memoryNotices;
   if (env.DB) {
     try {
       const res = await env.DB.prepare(
@@ -1277,7 +1834,7 @@ async function getNoticesList(env) {
          FROM notices ORDER BY sort_order ASC, updated_at_iso DESC`
       ).all();
       if (res.results.length > 0) {
-        return res.results.map((r) => ({
+        items = res.results.map((r) => ({
           id: String(r.id),
           badgeText: String(r.badge_text),
           variant: String(r.variant),
@@ -1293,7 +1850,10 @@ async function getNoticesList(env) {
     } catch {
     }
   }
-  return memoryNotices;
+  return items.map((item) => ({
+    ...item,
+    hidden: flags.hiddenNoticeIds.includes(item.id) || Boolean(item.hidden)
+  }));
 }
 async function ensureNoticesSeededInDb(env) {
   if (!env.DB) return;
@@ -1456,10 +2016,30 @@ async function listMediaAssets(env) {
   }
   return Array.from(memoryMedia.values()).map((item) => item.record);
 }
+function getClientKey(request) {
+  return request.headers.get("CF-Connecting-IP")?.trim() || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim() || "global";
+}
 async function requireAdmin(request, env) {
   const headers = adminCorsHeaders(request, env);
   if (!isOriginAllowedForAdmin(request, env)) {
     return { ok: false, response: jsonResponse({ error: "\u0645\u0628\u062F\u0623 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u062C\u0627\u0632 \u0646\u06CC\u0633\u062A." }, 403, headers) };
+  }
+  const clientIp = getClientKey(request);
+  const authState = await loadAuthState(env);
+  const lockCheck = isIpLocked(authState.ipBlocks, clientIp);
+  if (lockCheck.locked) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        {
+          error: `\u0646\u0634\u0627\u0646\u06CC IP \u0634\u0645\u0627 \u0628\u0647 \u062F\u0644\u06CC\u0644 \u062A\u0644\u0627\u0634 \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 \u062A\u0627 ${lockCheck.retryAfterSeconds} \u062B\u0627\u0646\u06CC\u0647 \u0645\u0633\u062F\u0648\u062F \u0627\u0633\u062A.`,
+          retryAfterSeconds: lockCheck.retryAfterSeconds,
+          lockedIp: true
+        },
+        423,
+        headers
+      )
+    };
   }
   const authHeader = request.headers.get("Authorization") || "";
   if (!authHeader.startsWith("Bearer ")) {
@@ -1472,12 +2052,26 @@ async function requireAdmin(request, env) {
   const secret = await getSigningSecret(env);
   const payload = await verifyAdminToken(token, secret);
   if (!payload) {
+    const settings = await getSettings(env);
+    const evt = recordUnauthorizedSecurityEvent({
+      ip: clientIp,
+      userAgent: request.headers.get("User-Agent") || "",
+      type: "token_tampering",
+      detail: `\u0627\u0631\u0633\u0627\u0644 \u062A\u0648\u06A9\u0646 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u06CC\u0627 \u0645\u0646\u0642\u0636\u06CC \u0628\u0647 \u0645\u0633\u06CC\u0631 ${new URL(request.url).pathname}`,
+      immediateLock: false,
+      maxFailedAttempts: settings.maxFailedAttempts,
+      ipBanMinutes: settings.ipBanMinutes,
+      rateLimits: authState.rateLimits,
+      ipBlocks: authState.ipBlocks,
+      incidents: authState.incidents
+    });
+    await saveAuthState(env, authState);
+    await appendAuditLog(env, "\u0647\u0634\u062F\u0627\u0631 \u0627\u0645\u0646\u06CC\u062A\u06CC \u062A\u0648\u06A9\u0646", evt.incident.detail, clientIp);
     return {
       ok: false,
       response: jsonResponse({ error: "\u0646\u0634\u0633\u062A \u0645\u062F\u06CC\u0631\u06CC\u062A \u0645\u0646\u0642\u0636\u06CC \u0634\u062F\u0647 \u06CC\u0627 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 401, headers)
     };
   }
-  const authState = await loadAuthState(env);
   if (authState.revokedJtis.includes(payload.jti)) {
     return {
       ok: false,
@@ -1485,9 +2079,6 @@ async function requireAdmin(request, env) {
     };
   }
   return { ok: true, jti: payload.jti };
-}
-function getClientKey(request) {
-  return request.headers.get("CF-Connecting-IP") || request.headers.get("X-Forwarded-For") || "global";
 }
 function decodeBase64Bytes(base64) {
   const clean = base64.replace(/^data:[^;]+;base64,/, "");
@@ -1585,64 +2176,88 @@ var index_default = {
       return jsonResponse({ error: "\u0641\u0627\u06CC\u0644 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u06CC \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." }, 404, pubHeaders);
     }
     if (request.method === "GET" && path === "/api/portal") {
-      const [news, notices, settings] = await Promise.all([
+      const dbConnected = await checkD1Connected(env);
+      if (!dbConnected) {
+        return jsonResponse(
+          {
+            dbConnected: false,
+            slides: [],
+            notices: [],
+            news: [],
+            settings: INITIAL_PORTAL_SETTINGS,
+            multimedia: { photos: [], videos: [], audio: [], publications: [] }
+          },
+          200,
+          pubHeaders,
+          0
+        );
+      }
+      const [news, notices, settings, multimedia] = await Promise.all([
         getNewsList(env),
         getNoticesList(env),
-        getSettings(env)
+        getSettings(env),
+        getMultimedia(env)
       ]);
-      const slides = buildHeroSlidesFromNews(news, settings.featuredNewsIds);
+      const visibleNews = news.filter((n) => !n.hidden).sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+      const visibleNotices = notices.filter((n) => !n.hidden);
+      const slides = buildHeroSlidesFromNews(visibleNews, settings.featuredNewsIds);
       return jsonResponse(
         {
+          dbConnected: true,
           slides,
-          notices,
-          news,
+          notices: visibleNotices,
+          news: visibleNews,
           settings,
-          multimedia: {
-            photos: INITIAL_PHOTO_REPORTS,
-            videos: INITIAL_VIDEO_REPORTS,
-            audio: INITIAL_AUDIO_TRACKS,
-            publications: INITIAL_PUBLICATIONS
-          }
+          multimedia
         },
         200,
         pubHeaders,
-        30
+        15
       );
     }
     if (request.method === "GET" && path === "/api/news") {
+      if (!await checkD1Connected(env)) {
+        return jsonResponse({ dbConnected: false, items: [] }, 200, pubHeaders, 0);
+      }
       const q = url.searchParams.get("q") ?? "";
       const category = url.searchParams.get("category") ?? "all";
-      const news = await getNewsList(env);
-      return jsonResponse({ items: filterNews(news, { query: q, category }) }, 200, pubHeaders, 30);
+      const news = (await getNewsList(env)).filter((n) => !n.hidden);
+      return jsonResponse({ items: filterNews(news, { query: q, category }) }, 200, pubHeaders, 15);
     }
     if (request.method === "GET" && path.startsWith("/api/news/")) {
+      if (!await checkD1Connected(env)) {
+        return jsonResponse({ error: "\u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0627\u062F\u0647 \u0645\u062A\u0635\u0644 \u0646\u06CC\u0633\u062A." }, 503, pubHeaders);
+      }
       const id = path.replace("/api/news/", "").trim();
       const news = await getNewsList(env);
-      const article = news.find((item) => item.id === id);
+      const article = news.find((item) => item.id === id && !item.hidden);
       if (!article) {
         return jsonResponse({ error: "\u062E\u0628\u0631 \u0645\u0648\u0631\u062F \u0646\u0638\u0631 \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." }, 404, pubHeaders);
       }
-      return jsonResponse({ item: article }, 200, pubHeaders, 30);
+      return jsonResponse({ item: article }, 200, pubHeaders, 15);
     }
     if (request.method === "GET" && path === "/api/notices") {
-      return jsonResponse({ items: await getNoticesList(env) }, 200, pubHeaders, 30);
+      if (!await checkD1Connected(env)) {
+        return jsonResponse({ dbConnected: false, items: [] }, 200, pubHeaders, 0);
+      }
+      const notices = (await getNoticesList(env)).filter((n) => !n.hidden);
+      return jsonResponse({ items: notices }, 200, pubHeaders, 15);
     }
     if (request.method === "GET" && path === "/api/multimedia") {
-      return jsonResponse(
-        {
-          photos: INITIAL_PHOTO_REPORTS,
-          videos: INITIAL_VIDEO_REPORTS,
-          audio: INITIAL_AUDIO_TRACKS,
-          publications: INITIAL_PUBLICATIONS
-        },
-        200,
-        pubHeaders,
-        120
-      );
+      if (!await checkD1Connected(env)) {
+        return jsonResponse(
+          { dbConnected: false, photos: [], videos: [], audio: [], publications: [] },
+          200,
+          pubHeaders,
+          0
+        );
+      }
+      return jsonResponse(await getMultimedia(env), 200, pubHeaders, 30);
     }
     if (request.method === "GET" && path.startsWith("/api/publications/") && path.endsWith("/pdf")) {
       const pubId = path.replace("/api/publications/", "").replace("/pdf", "").trim();
-      const pub = INITIAL_PUBLICATIONS.find((item) => item.id === pubId);
+      const mm = await getMultimedia(env);
+      const pub = mm.publications.find((item) => item.id === pubId);
       if (!pub) {
         return jsonResponse({ error: "\u0646\u0634\u0631\u06CC\u0647 \u062F\u0631\u062E\u0648\u0627\u0633\u062A\u06CC \u06CC\u0627\u0641\u062A \u0646\u0634\u062F." }, 404, pubHeaders);
       }
@@ -1689,13 +2304,14 @@ var index_default = {
       }
       const envPass = env.ADMIN_PASSCODE?.trim();
       const authState = await loadAuthState(env);
-      const clientKey = getClientKey(request);
-      const limit = checkLoginRateLimit(authState.rateLimits[clientKey]);
+      const clientIp = getClientKey(request);
+      const lock = isIpLocked(authState.ipBlocks, clientIp);
       return jsonResponse(
         {
           initialized: Boolean(envPass || authState.passwordHash),
           envLocked: Boolean(envPass),
-          rateLimitedSeconds: limit.allowed ? 0 : limit.retryAfterSeconds,
+          rateLimitedSeconds: lock.locked ? lock.retryAfterSeconds : 0,
+          lockedReason: lock.locked ? lock.record.reason : void 0,
           d1Bound: Boolean(env.DB),
           r2Bound: Boolean(env.MEDIA_BUCKET)
         },
@@ -1703,12 +2319,46 @@ var index_default = {
         admHeaders
       );
     }
+    if (request.method === "GET" && path === "/api/admin/challenge") {
+      if (!isOriginAllowedForAdmin(request, env)) {
+        return jsonResponse({ error: "\u0645\u0628\u062F\u0623 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u062C\u0627\u0632 \u0646\u06CC\u0633\u062A." }, 403, admHeaders);
+      }
+      const clientIp = getClientKey(request);
+      const authState = await loadAuthState(env);
+      const lock = isIpLocked(authState.ipBlocks, clientIp);
+      if (lock.locked) {
+        return jsonResponse(
+          {
+            error: `\u0627\u06CC\u0646 IP \u0628\u0647 \u062F\u0644\u06CC\u0644 \u062A\u0644\u0627\u0634\u200C\u0647\u0627\u06CC \u0645\u0634\u06A9\u0648\u06A9 \u062A\u0627 ${lock.retryAfterSeconds} \u062B\u0627\u0646\u06CC\u0647 \u0645\u0633\u062F\u0648\u062F \u0627\u0633\u062A.`,
+            retryAfterSeconds: lock.retryAfterSeconds
+          },
+          423,
+          admHeaders
+        );
+      }
+      const secret = await getSigningSecret(env);
+      const challenge = await createBotChallenge(secret, clientIp);
+      return jsonResponse(challenge, 200, admHeaders);
+    }
     if (request.method === "POST" && path === "/api/admin/setup") {
       if (!isOriginAllowedForAdmin(request, env)) {
         return jsonResponse({ error: "\u0645\u0628\u062F\u0623 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u062C\u0627\u0632 \u0646\u06CC\u0633\u062A." }, 403, admHeaders);
       }
       const envPass = env.ADMIN_PASSCODE?.trim();
       const authState = await loadAuthState(env);
+      const clientIp = getClientKey(request);
+      const userAgent = request.headers.get("User-Agent") || "";
+      const lock = isIpLocked(authState.ipBlocks, clientIp);
+      if (lock.locked) {
+        return jsonResponse(
+          {
+            error: `\u0646\u0634\u0627\u0646\u06CC IP \u0634\u0645\u0627 \u062A\u0627 ${lock.retryAfterSeconds} \u062B\u0627\u0646\u06CC\u0647 \u0645\u0633\u062F\u0648\u062F \u0627\u0633\u062A.`,
+            retryAfterSeconds: lock.retryAfterSeconds
+          },
+          423,
+          admHeaders
+        );
+      }
       if (envPass || authState.passwordHash) {
         return jsonResponse(
           { error: "\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0642\u0628\u0644\u0627\u064B \u062A\u0646\u0638\u06CC\u0645 \u0634\u062F\u0647 \u0627\u0633\u062A \u0648 \u0627\u0645\u06A9\u0627\u0646 \u0628\u0627\u0632\u0646\u0634\u0627\u0646\u06CC \u0627\u0632 \u0627\u06CC\u0646 \u0645\u0633\u06CC\u0631 \u0648\u062C\u0648\u062F \u0646\u062F\u0627\u0631\u062F." },
@@ -1722,6 +2372,40 @@ var index_default = {
       } catch {
         return jsonResponse({ error: "\u0642\u0627\u0644\u0628 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 400, admHeaders);
       }
+      const secret = await getSigningSecret(env);
+      const settings = await getSettings(env);
+      const botCheck = await verifyBotChallenge({
+        challengeToken: String(body.challengeToken || ""),
+        captchaAnswer: String(body.captchaAnswer || ""),
+        honeypot: typeof body.honeypot === "string" ? body.honeypot : "",
+        secret,
+        clientIp,
+        usedNonces: authState.usedChallengeNonces
+      });
+      if (!botCheck.ok) {
+        const evt = recordUnauthorizedSecurityEvent({
+          ip: clientIp,
+          userAgent,
+          type: "bot_detected",
+          detail: `\u062A\u0644\u0627\u0634 \u0631\u0628\u0627\u062A/\u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u062F\u0631 \u0635\u0641\u062D\u0647 \u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC: ${formatBotReasonFa(botCheck.reason)}`,
+          immediateLock: botCheck.reason === "honeypot_trap",
+          maxFailedAttempts: settings.maxFailedAttempts,
+          ipBanMinutes: settings.ipBanMinutes,
+          rateLimits: authState.rateLimits,
+          ipBlocks: authState.ipBlocks,
+          incidents: authState.incidents
+        });
+        await saveAuthState(env, authState);
+        await appendAuditLog(env, "\u062A\u0634\u062E\u06CC\u0635 \u0631\u0628\u0627\u062A \u062F\u0631 \u0648\u0631\u0648\u062F", evt.incident.detail, clientIp);
+        return jsonResponse(
+          {
+            error: botCheck.error,
+            retryAfterSeconds: evt.lockedNow ? Math.max(1, Math.ceil((evt.lockedUntilMs - Date.now()) / 1e3)) : 0
+          },
+          evt.lockedNow ? 423 : 400,
+          admHeaders
+        );
+      }
       const check = validateAdminPasswordStrength(body.password ?? "");
       if (!check.valid) {
         return jsonResponse({ error: check.error }, 400, admHeaders);
@@ -1729,10 +2413,10 @@ var index_default = {
       const passwordHash = await hashPassword(body.password);
       await saveAuthState(env, {
         ...authState,
-        passwordHash
+        passwordHash,
+        usedChallengeNonces: [...authState.usedChallengeNonces, botCheck.nonce].slice(-100)
       });
-      await appendAuditLog(env, "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0627\u0645\u0646\u06CC\u062A \u0645\u062F\u06CC\u0631\u06CC\u062A", "\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u0627\u0635\u0644\u06CC \u0645\u062F\u06CC\u0631\u06CC\u062A \u0628\u0627 \u0627\u0644\u06AF\u0648\u0631\u06CC\u062A\u0645 PBKDF2 \u062B\u0628\u062A \u0648 \u0642\u0641\u0644 \u0634\u062F.");
-      const secret = await getSigningSecret(env);
+      await appendAuditLog(env, "\u0631\u0627\u0647\u200C\u0627\u0646\u062F\u0627\u0632\u06CC \u0627\u0645\u0646\u06CC\u062A \u0645\u062F\u06CC\u0631\u06CC\u062A", `\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u0627\u0635\u0644\u06CC \u062B\u0628\u062A \u0648 \u0642\u0641\u0644 \u0634\u062F (${clientIp})`);
       const { token, payload } = await signAdminToken(secret, 3600);
       return jsonResponse({ token, expiresAt: payload.exp }, 201, admHeaders);
     }
@@ -1741,15 +2425,17 @@ var index_default = {
         return jsonResponse({ error: "\u0645\u0628\u062F\u0623 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0645\u062C\u0627\u0632 \u0646\u06CC\u0633\u062A." }, 403, admHeaders);
       }
       const authState = await loadAuthState(env);
-      const clientKey = getClientKey(request);
-      const rateCheck = checkLoginRateLimit(authState.rateLimits[clientKey]);
-      if (!rateCheck.allowed) {
+      const settings = await getSettings(env);
+      const clientIp = getClientKey(request);
+      const userAgent = request.headers.get("User-Agent") || "";
+      const lock = isIpLocked(authState.ipBlocks, clientIp);
+      if (lock.locked) {
         return jsonResponse(
           {
-            error: `\u062A\u0639\u062F\u0627\u062F \u062A\u0644\u0627\u0634 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u06CC\u0634 \u0627\u0632 \u062D\u062F \u0645\u062C\u0627\u0632 \u0628\u0648\u062F\u0647 \u0627\u0633\u062A. \u0644\u0637\u0641\u0627\u064B ${rateCheck.retryAfterSeconds} \u062B\u0627\u0646\u06CC\u0647 \u0635\u0628\u0631 \u06A9\u0646\u06CC\u062F.`,
-            retryAfterSeconds: rateCheck.retryAfterSeconds
+            error: `\u0627\u06CC\u0646 IP \u0628\u0647 \u062F\u0644\u06CC\u0644 \u062A\u0644\u0627\u0634 \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 \u062A\u0627 ${lock.retryAfterSeconds} \u062B\u0627\u0646\u06CC\u0647 \u0642\u0641\u0644 \u0634\u062F\u0647 \u0627\u0633\u062A.`,
+            retryAfterSeconds: lock.retryAfterSeconds
           },
-          429,
+          423,
           admHeaders
         );
       }
@@ -1759,6 +2445,40 @@ var index_default = {
       } catch {
         return jsonResponse({ error: "\u0642\u0627\u0644\u0628 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 400, admHeaders);
       }
+      const secret = await getSigningSecret(env);
+      const botCheck = await verifyBotChallenge({
+        challengeToken: String(body.challengeToken || ""),
+        captchaAnswer: String(body.captchaAnswer || ""),
+        honeypot: typeof body.honeypot === "string" ? body.honeypot : "",
+        secret,
+        clientIp,
+        usedNonces: authState.usedChallengeNonces
+      });
+      if (!botCheck.ok) {
+        const evt = recordUnauthorizedSecurityEvent({
+          ip: clientIp,
+          userAgent,
+          type: "bot_detected",
+          detail: `\u0631\u062F \u0634\u062F\u0646 \u062F\u0631 \u0628\u0631\u0631\u0633\u06CC \u0636\u062F\u0631\u0628\u0627\u062A: ${formatBotReasonFa(botCheck.reason)}`,
+          immediateLock: botCheck.reason === "honeypot_trap",
+          maxFailedAttempts: settings.maxFailedAttempts,
+          ipBanMinutes: settings.ipBanMinutes,
+          rateLimits: authState.rateLimits,
+          ipBlocks: authState.ipBlocks,
+          incidents: authState.incidents
+        });
+        await saveAuthState(env, authState);
+        await appendAuditLog(env, "\u0647\u0634\u062F\u0627\u0631 \u0633\u06CC\u0633\u062A\u0645 \u0636\u062F\u0631\u0628\u0627\u062A", evt.incident.detail, clientIp);
+        return jsonResponse(
+          {
+            error: botCheck.error,
+            retryAfterSeconds: evt.lockedNow ? Math.max(1, Math.ceil((evt.lockedUntilMs - Date.now()) / 1e3)) : 0
+          },
+          evt.lockedNow ? 423 : 400,
+          admHeaders
+        );
+      }
+      authState.usedChallengeNonces = [...authState.usedChallengeNonces, botCheck.nonce].slice(-100);
       const candidate = body.password ?? "";
       const envPass = env.ADMIN_PASSCODE?.trim();
       if (!envPass && !authState.passwordHash) {
@@ -1770,22 +2490,41 @@ var index_default = {
       }
       const valid = envPass ? constantTimeEqualText(candidate, envPass) : Boolean(authState.passwordHash && await verifyPassword(candidate, authState.passwordHash));
       if (!valid) {
-        const nextLimit = nextFailedRateLimitState(authState.rateLimits[clientKey]);
-        await saveAuthState(env, {
-          ...authState,
-          rateLimits: { ...authState.rateLimits, [clientKey]: nextLimit }
+        const evt = recordUnauthorizedSecurityEvent({
+          ip: clientIp,
+          userAgent,
+          type: "unauthorized_login",
+          detail: `\u0648\u0631\u0648\u062F \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 \u0628\u0627 \u0631\u0645\u0632 \u0627\u0634\u062A\u0628\u0627\u0647 (\u062A\u0644\u0627\u0634 \u0634\u0645\u0627\u0631\u0647 ${(authState.rateLimits[clientIp]?.failedCount ?? 0) + 1})`,
+          immediateLock: false,
+          maxFailedAttempts: settings.maxFailedAttempts,
+          ipBanMinutes: settings.ipBanMinutes,
+          rateLimits: authState.rateLimits,
+          ipBlocks: authState.ipBlocks,
+          incidents: authState.incidents
         });
-        await appendAuditLog(env, "\u0648\u0631\u0648\u062F \u0646\u0627\u0645\u0648\u0641\u0642", "\u062A\u0644\u0627\u0634 \u0646\u0627\u0645\u0648\u0641\u0642 \u0628\u0631\u0627\u06CC \u0648\u0631\u0648\u062F \u0628\u0647 \u067E\u0646\u0644 \u0645\u062F\u06CC\u0631\u06CC\u062A \u062B\u0628\u062A \u0634\u062F.", "\u0646\u0627\u0634\u0646\u0627\u0633");
-        return jsonResponse({ error: "\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u0648\u0627\u0631\u062F \u0634\u062F\u0647 \u0635\u062D\u06CC\u062D \u0646\u06CC\u0633\u062A." }, 401, admHeaders);
+        await saveAuthState(env, authState);
+        await appendAuditLog(env, evt.lockedNow ? "\u0642\u0641\u0644 \u0634\u062F\u0646 IP \u0645\u0647\u0627\u062C\u0645" : "\u0648\u0631\u0648\u062F \u0646\u0627\u0645\u0648\u0641\u0642", evt.incident.detail, clientIp);
+        if (evt.lockedNow) {
+          const retrySec = Math.max(1, Math.ceil((evt.lockedUntilMs - Date.now()) / 1e3));
+          return jsonResponse(
+            {
+              error: `\u062A\u0644\u0627\u0634 \u063A\u06CC\u0631\u0645\u062C\u0627\u0632 \u0634\u0646\u0627\u0633\u0627\u06CC\u06CC \u0634\u062F! IP \u0634\u0645\u0627 \u0628\u0647 \u0645\u062F\u062A ${settings.ipBanMinutes} \u062F\u0642\u06CC\u0642\u0647 \u0642\u0641\u0644 \u0648 \u06AF\u0632\u0627\u0631\u0634 \u0628\u0647 \u0631\u06CC\u06CC\u0633/\u0641\u0631\u0645\u0627\u0646\u062F\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0627\u0631\u0633\u0627\u0644 \u0634\u062F.`,
+              retryAfterSeconds: retrySec
+            },
+            423,
+            admHeaders
+          );
+        }
+        return jsonResponse(
+          { error: `\u0631\u0645\u0632 \u0639\u0628\u0648\u0631 \u0648\u0627\u0631\u062F \u0634\u062F\u0647 \u0635\u062D\u06CC\u062D \u0646\u06CC\u0633\u062A (${evt.attemptCount} \u0627\u0632 ${settings.maxFailedAttempts} \u062E\u0637\u0627).` },
+          401,
+          admHeaders
+        );
       }
-      if (authState.rateLimits[clientKey]) {
-        const cleaned = { ...authState.rateLimits };
-        delete cleaned[clientKey];
-        await saveAuthState(env, { ...authState, rateLimits: cleaned });
-      }
-      const secret = await getSigningSecret(env);
+      delete authState.rateLimits[clientIp];
+      await saveAuthState(env, authState);
       const { token, payload } = await signAdminToken(secret, 3600);
-      await appendAuditLog(env, "\u0648\u0631\u0648\u062F \u0645\u0648\u0641\u0642 \u0645\u062F\u06CC\u0631", "\u0646\u0634\u0633\u062A \u0627\u0645\u0646 \u0645\u062F\u06CC\u0631\u06CC\u062A \u0635\u0627\u062F\u0631 \u06AF\u0631\u062F\u06CC\u062F.");
+      await appendAuditLog(env, "\u0648\u0631\u0648\u062F \u0645\u0648\u0641\u0642 \u0645\u062F\u06CC\u0631", `\u0646\u0634\u0633\u062A \u0627\u0645\u0646 \u0635\u0627\u062F\u0631 \u0634\u062F (${clientIp})`);
       return jsonResponse({ token, expiresAt: payload.exp }, 200, admHeaders);
     }
     if (request.method === "POST" && path === "/api/admin/logout") {
@@ -1834,27 +2573,195 @@ var index_default = {
     if (request.method === "GET" && path === "/api/admin/overview") {
       const auth = await requireAdmin(request, env);
       if (!auth.ok) return auth.response;
-      const [news, notices, settings, requests, media, auditLogs] = await Promise.all([
+      const [news, notices, multimedia, settings, requests, media, auditLogs, authState] = await Promise.all([
         getNewsList(env),
         getNoticesList(env),
+        getMultimedia(env),
         getSettings(env),
         listServiceRequests(env),
         listMediaAssets(env),
-        listAuditLogs(env)
+        listAuditLogs(env),
+        loadAuthState(env)
       ]);
       return jsonResponse(
         {
           news,
           notices,
+          multimedia,
           settings,
           requests,
           media,
           auditLogs,
+          ipBlocks: listActiveIpLocks(authState.ipBlocks),
+          incidents: authState.incidents,
           capabilities: { d1Bound: Boolean(env.DB), r2Bound: Boolean(env.MEDIA_BUCKET) }
         },
         200,
         admHeaders
       );
+    }
+    if (request.method === "POST" && path === "/api/admin/security/unblock") {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: "\u0642\u0627\u0644\u0628 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 400, admHeaders);
+      }
+      const ip = String(body.ip || "").trim();
+      if (!ip) {
+        return jsonResponse({ error: "\u0646\u0634\u0627\u0646\u06CC IP \u0645\u0634\u062E\u0635 \u0646\u0634\u062F\u0647 \u0627\u0633\u062A." }, 400, admHeaders);
+      }
+      const state = await loadAuthState(env);
+      delete state.ipBlocks[ip];
+      delete state.rateLimits[ip];
+      await saveAuthState(env, state);
+      await appendAuditLog(env, "\u0631\u0641\u0639 \u0645\u0633\u062F\u0648\u062F\u06CC\u062A IP", `\u0642\u0641\u0644 \u0646\u0634\u0627\u0646\u06CC ${ip} \u062A\u0648\u0633\u0637 \u0645\u062F\u06CC\u0631 \u0628\u0627\u0632 \u0634\u062F.`);
+      return jsonResponse({ ok: true, ipBlocks: listActiveIpLocks(state.ipBlocks) }, 200, admHeaders);
+    }
+    if (request.method === "POST" && path === "/api/admin/security/block") {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: "\u0642\u0627\u0644\u0628 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 400, admHeaders);
+      }
+      const ip = String(body.ip || "").trim();
+      const minutes = Math.max(5, Math.min(10080, Math.round(Number(body.minutes) || 60)));
+      const reason = String(body.reason || "").trim() || "\u0645\u0633\u062F\u0648\u062F\u0633\u0627\u0632\u06CC \u062F\u0633\u062A\u06CC \u062A\u0648\u0633\u0637 \u0641\u0631\u0645\u0627\u0646\u062F\u0647\u06CC/\u0645\u062F\u06CC\u0631\u06CC\u062A \u067E\u0627\u06CC\u06AF\u0627\u0647";
+      if (!ip || ip.length < 3 || ip.length > 64) {
+        return jsonResponse({ error: "\u0646\u0634\u0627\u0646\u06CC IP \u0645\u0639\u062A\u0628\u0631 \u0648\u0627\u0631\u062F \u06A9\u0646\u06CC\u062F." }, 400, admHeaders);
+      }
+      const state = await loadAuthState(env);
+      state.ipBlocks[ip] = {
+        ip,
+        reason,
+        blockedAtIso: (/* @__PURE__ */ new Date()).toISOString(),
+        lockedUntilMs: Date.now() + minutes * 60 * 1e3,
+        attemptCount: 1,
+        source: "manual"
+      };
+      await saveAuthState(env, state);
+      await appendAuditLog(env, "\u0645\u0633\u062F\u0648\u062F\u0633\u0627\u0632\u06CC \u062F\u0633\u062A\u06CC IP", `${ip} \u0628\u0647 \u0645\u062F\u062A ${minutes} \u062F\u0642\u06CC\u0642\u0647 (${reason})`);
+      return jsonResponse({ ok: true, ipBlocks: listActiveIpLocks(state.ipBlocks) }, 200, admHeaders);
+    }
+    if (request.method === "POST" && path === "/api/admin/security/incidents/read") {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      let body = {};
+      try {
+        body = await request.json();
+      } catch {
+      }
+      const id = String(body.id || "").trim();
+      const state = await loadAuthState(env);
+      state.incidents = state.incidents.map(
+        (inc) => !id || inc.id === id ? { ...inc, status: "reviewed" } : inc
+      );
+      await saveAuthState(env, state);
+      return jsonResponse({ incidents: state.incidents }, 200, admHeaders);
+    }
+    if (request.method === "POST" && path === "/api/admin/maintenance") {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: "\u0642\u0627\u0644\u0628 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 400, admHeaders);
+      }
+      const current = await getSettings(env);
+      const check = validatePortalSettings(
+        {
+          ...current,
+          maintenanceMode: Boolean(body.maintenanceMode),
+          maintenanceTitle: typeof body.maintenanceTitle === "string" ? body.maintenanceTitle : current.maintenanceTitle,
+          maintenanceMessage: typeof body.maintenanceMessage === "string" ? body.maintenanceMessage : current.maintenanceMessage,
+          maintenanceEta: typeof body.maintenanceEta === "string" ? body.maintenanceEta : current.maintenanceEta
+        },
+        current
+      );
+      if (!check.valid) {
+        return jsonResponse({ error: "\u0645\u0642\u0627\u062F\u06CC\u0631 \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.", errors: check.errors }, 400, admHeaders);
+      }
+      await saveSettings(env, check.sanitized);
+      await appendAuditLog(
+        env,
+        check.sanitized.maintenanceMode ? "\u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC" : "\u067E\u0627\u06CC\u0627\u0646 \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC",
+        check.sanitized.maintenanceTitle
+      );
+      return jsonResponse({ settings: check.sanitized }, 200, admHeaders);
+    }
+    if (request.method === "POST" && path.startsWith("/api/admin/multimedia/")) {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      const kind = path.replace("/api/admin/multimedia/", "").trim();
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        return jsonResponse({ error: "\u0642\u0627\u0644\u0628 \u062F\u0631\u062E\u0648\u0627\u0633\u062A \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 400, admHeaders);
+      }
+      const mm = await getMultimedia(env);
+      if (kind === "photos") {
+        const check = validatePhotoGalleryInput(body);
+        if (!check.valid) return jsonResponse({ error: check.error }, 400, admHeaders);
+        const idx = mm.photos.findIndex((p) => p.id === check.sanitized.id);
+        if (idx >= 0) mm.photos[idx] = check.sanitized;
+        else mm.photos.unshift(check.sanitized);
+        await saveMultimedia(env, mm);
+        await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u06AF\u0627\u0644\u0631\u06CC \u062A\u0635\u0627\u0648\u06CC\u0631", check.sanitized.title);
+        return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
+      }
+      if (kind === "videos") {
+        const check = validateVideoReportInput(body);
+        if (!check.valid) return jsonResponse({ error: check.error }, 400, admHeaders);
+        const idx = mm.videos.findIndex((v) => v.id === check.sanitized.id);
+        if (idx >= 0) mm.videos[idx] = check.sanitized;
+        else mm.videos.unshift(check.sanitized);
+        await saveMultimedia(env, mm);
+        await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u06AF\u0632\u0627\u0631\u0634 \u0648\u06CC\u062F\u06CC\u0648\u06CC\u06CC", check.sanitized.title);
+        return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
+      }
+      if (kind === "audio") {
+        const check = validateAudioTrackInput(body);
+        if (!check.valid) return jsonResponse({ error: check.error }, 400, admHeaders);
+        const idx = mm.audio.findIndex((a) => a.id === check.sanitized.id);
+        if (idx >= 0) mm.audio[idx] = check.sanitized;
+        else mm.audio.unshift(check.sanitized);
+        await saveMultimedia(env, mm);
+        await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u0635\u0648\u062A \u0648 \u067E\u0627\u062F\u06A9\u0633\u062A", check.sanitized.title);
+        return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
+      }
+      if (kind === "publications") {
+        const check = validatePublicationInput(body);
+        if (!check.valid) return jsonResponse({ error: check.error }, 400, admHeaders);
+        const idx = mm.publications.findIndex((p) => p.id === check.sanitized.id);
+        if (idx >= 0) mm.publications[idx] = check.sanitized;
+        else mm.publications.unshift(check.sanitized);
+        await saveMultimedia(env, mm);
+        await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u0646\u0634\u0631\u06CC\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647", check.sanitized.title);
+        return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
+      }
+      return jsonResponse({ error: "\u0628\u062E\u0634 \u0686\u0646\u062F\u0631\u0633\u0627\u0646\u0647\u200C\u0627\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 404, admHeaders);
+    }
+    if (request.method === "DELETE" && path.startsWith("/api/admin/multimedia/")) {
+      const auth = await requireAdmin(request, env);
+      if (!auth.ok) return auth.response;
+      const rest = path.replace("/api/admin/multimedia/", "").split("/");
+      const [kind, id] = [rest[0], decodeURIComponent(rest[1] || "").trim()];
+      const mm = await getMultimedia(env);
+      if (kind === "photos") mm.photos = mm.photos.filter((x) => x.id !== id);
+      else if (kind === "videos") mm.videos = mm.videos.filter((x) => x.id !== id);
+      else if (kind === "audio") mm.audio = mm.audio.filter((x) => x.id !== id);
+      else if (kind === "publications") mm.publications = mm.publications.filter((x) => x.id !== id);
+      else return jsonResponse({ error: "\u0628\u062E\u0634 \u0686\u0646\u062F\u0631\u0633\u0627\u0646\u0647\u200C\u0627\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 404, admHeaders);
+      await saveMultimedia(env, mm);
+      await appendAuditLog(env, "\u062D\u0630\u0641 \u0645\u0648\u0631\u062F \u0686\u0646\u062F\u0631\u0633\u0627\u0646\u0647\u200C\u0627\u06CC", `${kind}: ${id}`);
+      return jsonResponse({ ok: true, multimedia: mm }, 200, admHeaders);
     }
     if (request.method === "POST" && path === "/api/admin/news") {
       const auth = await requireAdmin(request, env);
@@ -1872,6 +2779,10 @@ var index_default = {
       await ensureNewsSeededInDb(env);
       const id = `news-${Date.now()}`;
       const created = { ...check.sanitized, id, categoryLabel: check.sanitized.categoryLabel };
+      const flags = await getVisibilityFlags(env);
+      if (created.hidden) flags.hiddenNewsIds = Array.from(/* @__PURE__ */ new Set([...flags.hiddenNewsIds, id]));
+      if (created.pinned) flags.pinnedNewsIds = Array.from(/* @__PURE__ */ new Set([...flags.pinnedNewsIds, id]));
+      await saveVisibilityFlags(env, flags);
       if (env.DB) {
         await env.DB.prepare(
           `INSERT INTO news_articles
@@ -1915,6 +2826,10 @@ var index_default = {
       }
       await ensureNewsSeededInDb(env);
       const updated = { ...check.sanitized, id, categoryLabel: check.sanitized.categoryLabel };
+      const flags = await getVisibilityFlags(env);
+      flags.hiddenNewsIds = updated.hidden ? Array.from(/* @__PURE__ */ new Set([...flags.hiddenNewsIds, id])) : flags.hiddenNewsIds.filter((x) => x !== id);
+      flags.pinnedNewsIds = updated.pinned ? Array.from(/* @__PURE__ */ new Set([...flags.pinnedNewsIds, id])) : flags.pinnedNewsIds.filter((x) => x !== id);
+      await saveVisibilityFlags(env, flags);
       if (env.DB) {
         await env.DB.prepare(
           `UPDATE news_articles
@@ -1951,6 +2866,10 @@ var index_default = {
       } else {
         memoryNews = memoryNews.filter((item) => item.id !== id);
       }
+      const flags = await getVisibilityFlags(env);
+      flags.hiddenNewsIds = flags.hiddenNewsIds.filter((x) => x !== id);
+      flags.pinnedNewsIds = flags.pinnedNewsIds.filter((x) => x !== id);
+      await saveVisibilityFlags(env, flags);
       await appendAuditLog(env, "\u062D\u0630\u0641 \u062E\u0628\u0631", `\u0634\u0646\u0627\u0633\u0647: ${id}`);
       return jsonResponse({ ok: true }, 200, admHeaders);
     }
@@ -1970,6 +2889,11 @@ var index_default = {
       await ensureNoticesSeededInDb(env);
       const id = `notice-${Date.now()}`;
       const created = { ...check.sanitized, id };
+      const flags = await getVisibilityFlags(env);
+      if (created.hidden) {
+        flags.hiddenNoticeIds = Array.from(/* @__PURE__ */ new Set([...flags.hiddenNoticeIds, id]));
+        await saveVisibilityFlags(env, flags);
+      }
       if (env.DB) {
         await env.DB.prepare(
           `INSERT INTO notices
@@ -2011,6 +2935,9 @@ var index_default = {
       }
       await ensureNoticesSeededInDb(env);
       const updated = { ...check.sanitized, id };
+      const flags = await getVisibilityFlags(env);
+      flags.hiddenNoticeIds = updated.hidden ? Array.from(/* @__PURE__ */ new Set([...flags.hiddenNoticeIds, id])) : flags.hiddenNoticeIds.filter((x) => x !== id);
+      await saveVisibilityFlags(env, flags);
       if (env.DB) {
         await env.DB.prepare(
           `UPDATE notices
@@ -2045,6 +2972,9 @@ var index_default = {
       } else {
         memoryNotices = memoryNotices.filter((item) => item.id !== id);
       }
+      const flags = await getVisibilityFlags(env);
+      flags.hiddenNoticeIds = flags.hiddenNoticeIds.filter((x) => x !== id);
+      await saveVisibilityFlags(env, flags);
       await appendAuditLog(env, "\u062D\u0630\u0641 \u0627\u0637\u0644\u0627\u0639\u06CC\u0647", `\u0634\u0646\u0627\u0633\u0647: ${id}`);
       return jsonResponse({ ok: true }, 200, admHeaders);
     }
