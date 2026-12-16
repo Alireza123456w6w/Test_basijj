@@ -69,6 +69,7 @@ import {
   saveMediaToSql,
   writePortalStoreToSql,
 } from './portalDb.ts';
+import { buildRobotsTxt, buildSitemapXml, resolveRequestOrigin } from '../utils/seoHelpers.ts';
 
 const SERVER_BOOT_ISO = new Date().toISOString();
 
@@ -275,7 +276,7 @@ async function ensureSqlHydrated(): Promise<boolean> {
   return sqlHydratePromise;
 }
 
-function saveStore(data: StoreData): void {
+function saveStore(data: StoreData): Promise<void> {
   memoryStoreCache = data;
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -292,7 +293,9 @@ function saveStore(data: StoreData): void {
       .catch(() => {
         // Keep serving and retry on next write
       });
+    return sqlWriteChain;
   }
+  return Promise.resolve();
 }
 
 function recordAudit(store: StoreData, action: string, detail: string, actor = 'مدیر پایگاه'): void {
@@ -456,6 +459,30 @@ export function createPortalApp(): Express {
       }
     });
   }
+
+  app.get('/robots.txt', (req, res) => {
+    const origin = resolveRequestOrigin(req.headers, process.env.APP_URL);
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(buildRobotsTxt(origin));
+  });
+
+  app.get('/sitemap.xml', async (req, res) => {
+    await ensureSqlHydrated().catch(() => false);
+    const origin = resolveRequestOrigin(req.headers, process.env.APP_URL);
+    const store = loadStore();
+    const visibleNewsIds = store.news.filter((n) => !n.hidden).map((n) => n.id);
+    const publicSettings = buildPublicSettings(store);
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=1800');
+    res.send(
+      buildSitemapXml({
+        baseUrl: origin,
+        lastModifiedIso: publicSettings.updatedAtIso,
+        newsIds: visibleNewsIds,
+      })
+    );
+  });
 
   app.get('/api/health', async (_req, res) => {
     const db = await checkSqlHealth();
@@ -632,7 +659,7 @@ export function createPortalApp(): Express {
     };
 
     store.requests.unshift(created);
-    saveStore(store);
+    await saveStore(store);
 
     const workerUrl = process.env.CLOUDFLARE_WORKER_URL?.trim();
     if (workerUrl) {
@@ -740,7 +767,7 @@ export function createPortalApp(): Express {
         incidents: store.auth.incidents,
       });
       recordAudit(store, 'تشخیص ربات در ورود', evt.incident.detail, clientIp);
-      saveStore(store);
+      await saveStore(store);
       res.status(evt.lockedNow ? 423 : 400).json({
         error: botCheck.error,
         retryAfterSeconds: evt.lockedNow
@@ -760,7 +787,7 @@ export function createPortalApp(): Express {
     store.auth.usedChallengeNonces = [...store.auth.usedChallengeNonces, botCheck.nonce].slice(-100);
     store.auth.passwordHash = await hashPassword(password);
     recordAudit(store, 'راه‌اندازی امنیت مدیریت', `رمز عبور اصلی ثبت و قفل شد (${clientIp})`);
-    saveStore(store);
+    await saveStore(store);
 
     const { token, payload } = await signAdminToken(IN_MEMORY_TOKEN_SECRET, 3600);
     res.status(201).json({ token, expiresAt: payload.exp });
@@ -804,7 +831,7 @@ export function createPortalApp(): Express {
         incidents: store.auth.incidents,
       });
       recordAudit(store, 'هشدار سیستم ضدربات', evt.incident.detail, clientIp);
-      saveStore(store);
+      await saveStore(store);
       res.status(evt.lockedNow ? 423 : 400).json({
         error: botCheck.error,
         retryAfterSeconds: evt.lockedNow
@@ -843,7 +870,7 @@ export function createPortalApp(): Express {
         incidents: store.auth.incidents,
       });
       recordAudit(store, evt.lockedNow ? 'قفل شدن IP مهاجم' : 'ورود ناموفق', evt.incident.detail, clientIp);
-      saveStore(store);
+      await saveStore(store);
       if (evt.lockedNow) {
         const retrySec = Math.max(1, Math.ceil((evt.lockedUntilMs - Date.now()) / 1000));
         res.status(423).json({
@@ -860,19 +887,19 @@ export function createPortalApp(): Express {
 
     delete store.auth.rateLimits[clientIp];
     recordAudit(store, 'ورود موفق مدیر', `نشست امن صادر شد (${clientIp})`);
-    saveStore(store);
+    await saveStore(store);
 
     const { token, payload } = await signAdminToken(IN_MEMORY_TOKEN_SECRET, 3600);
     res.json({ token, expiresAt: payload.exp });
   });
 
-  app.post('/api/admin/logout', requireAdminMiddleware, (req: AdminRequest, res) => {
+  app.post('/api/admin/logout', requireAdminMiddleware, async (req: AdminRequest, res) => {
     const store = loadStore();
     if (req.adminJti) {
       store.auth.revokedJtis = [...store.auth.revokedJtis, req.adminJti].slice(-50);
     }
     recordAudit(store, 'خروج امن', 'نشست فعال مدیریت باطل شد.');
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true });
   });
 
@@ -904,7 +931,7 @@ export function createPortalApp(): Express {
 
     store.auth.passwordHash = await hashPassword(newPassword);
     recordAudit(store, 'تغییر رمز عبور', 'رمز عبور مدیریت با موفقیت به‌روزرسانی شد.');
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true });
   });
 
@@ -925,7 +952,7 @@ export function createPortalApp(): Express {
     });
   });
 
-  app.post('/api/admin/security/unblock', requireAdminMiddleware, (req, res) => {
+  app.post('/api/admin/security/unblock', requireAdminMiddleware, async (req, res) => {
     const ip = typeof req.body?.ip === 'string' ? req.body.ip.trim() : '';
     if (!ip) {
       res.status(400).json({ error: 'نشانی IP مشخص نشده است.' });
@@ -935,11 +962,11 @@ export function createPortalApp(): Express {
     delete store.auth.ipBlocks[ip];
     delete store.auth.rateLimits[ip];
     recordAudit(store, 'رفع مسدودیت IP', `قفل نشانی ${ip} توسط مدیر باز شد.`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true, ipBlocks: listActiveIpLocks(store.auth.ipBlocks) });
   });
 
-  app.post('/api/admin/security/block', requireAdminMiddleware, (req, res) => {
+  app.post('/api/admin/security/block', requireAdminMiddleware, async (req, res) => {
     const ip = typeof req.body?.ip === 'string' ? req.body.ip.trim() : '';
     const minutes = Math.max(5, Math.min(10080, Math.round(Number(req.body?.minutes) || 60)));
     const reason =
@@ -961,21 +988,21 @@ export function createPortalApp(): Express {
       source: 'manual',
     };
     recordAudit(store, 'مسدودسازی دستی IP', `${ip} به مدت ${minutes} دقیقه (${reason})`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true, ipBlocks: listActiveIpLocks(store.auth.ipBlocks) });
   });
 
-  app.post('/api/admin/security/incidents/read', requireAdminMiddleware, (req, res) => {
+  app.post('/api/admin/security/incidents/read', requireAdminMiddleware, async (req, res) => {
     const id = typeof req.body?.id === 'string' ? req.body.id.trim() : '';
     const store = loadStore();
     store.auth.incidents = store.auth.incidents.map((inc) =>
       !id || inc.id === id ? { ...inc, status: 'reviewed' } : inc
     );
-    saveStore(store);
+    await saveStore(store);
     res.json({ incidents: store.auth.incidents });
   });
 
-  app.post('/api/admin/maintenance', requireAdminMiddleware, (req, res) => {
+  app.post('/api/admin/maintenance', requireAdminMiddleware, async (req, res) => {
     const store = loadStore();
     const check = validatePortalSettings(
       {
@@ -1007,11 +1034,11 @@ export function createPortalApp(): Express {
       check.sanitized.maintenanceMode ? 'فعال‌سازی حالت بروزرسانی' : 'پایان حالت بروزرسانی',
       check.sanitized.maintenanceTitle
     );
-    saveStore(store);
+    await saveStore(store);
     res.json({ settings: store.settings });
   });
 
-  app.post('/api/admin/multimedia/:kind', requireAdminMiddleware, (req, res) => {
+  app.post('/api/admin/multimedia/:kind', requireAdminMiddleware, async (req, res) => {
     const kind = req.params.kind;
     const store = loadStore();
     const body = req.body ?? {};
@@ -1026,7 +1053,7 @@ export function createPortalApp(): Express {
       else store.multimedia.photos.unshift(check.sanitized);
       touchPortalContentTimestamp(store);
       recordAudit(store, 'مدیریت گالری تصاویر', check.sanitized.title);
-      saveStore(store);
+      await saveStore(store);
       res.json({ item: check.sanitized, multimedia: store.multimedia });
       return;
     }
@@ -1041,7 +1068,7 @@ export function createPortalApp(): Express {
       else store.multimedia.videos.unshift(check.sanitized);
       touchPortalContentTimestamp(store);
       recordAudit(store, 'مدیریت گزارش ویدیویی', check.sanitized.title);
-      saveStore(store);
+      await saveStore(store);
       res.json({ item: check.sanitized, multimedia: store.multimedia });
       return;
     }
@@ -1056,7 +1083,7 @@ export function createPortalApp(): Express {
       else store.multimedia.audio.unshift(check.sanitized);
       touchPortalContentTimestamp(store);
       recordAudit(store, 'مدیریت صوت و پادکست', check.sanitized.title);
-      saveStore(store);
+      await saveStore(store);
       res.json({ item: check.sanitized, multimedia: store.multimedia });
       return;
     }
@@ -1071,14 +1098,14 @@ export function createPortalApp(): Express {
       else store.multimedia.publications.unshift(check.sanitized);
       touchPortalContentTimestamp(store);
       recordAudit(store, 'مدیریت نشریه پایگاه', check.sanitized.title);
-      saveStore(store);
+      await saveStore(store);
       res.json({ item: check.sanitized, multimedia: store.multimedia });
       return;
     }
     res.status(404).json({ error: 'بخش چندرسانه‌ای نامعتبر است.' });
   });
 
-  app.delete('/api/admin/multimedia/:kind/:id', requireAdminMiddleware, (req, res) => {
+  app.delete('/api/admin/multimedia/:kind/:id', requireAdminMiddleware, async (req, res) => {
     const { kind, id } = req.params;
     const store = loadStore();
     if (kind === 'photos') store.multimedia.photos = store.multimedia.photos.filter((x) => x.id !== id);
@@ -1092,11 +1119,11 @@ export function createPortalApp(): Express {
     }
     touchPortalContentTimestamp(store);
     recordAudit(store, 'حذف مورد چندرسانه‌ای', `${kind}: ${id}`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true, multimedia: store.multimedia });
   });
 
-  app.post('/api/admin/news', requireAdminMiddleware, (req, res) => {
+  app.post('/api/admin/news', requireAdminMiddleware, async (req, res) => {
     const check = validateNewsInput(req.body ?? {});
     if (!check.valid) {
       res.status(400).json({ error: 'اطلاعات خبر ناقص یا نامعتبر است.', errors: check.errors });
@@ -1111,11 +1138,11 @@ export function createPortalApp(): Express {
     store.news.unshift(created);
     touchPortalContentTimestamp(store);
     recordAudit(store, 'انتشار خبر جدید', created.title);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ item: created });
   });
 
-  app.put('/api/admin/news/:id', requireAdminMiddleware, (req, res) => {
+  app.put('/api/admin/news/:id', requireAdminMiddleware, async (req, res) => {
     const id = req.params.id.trim();
     const check = validateNewsInput({ ...(req.body ?? {}), id });
     if (!check.valid) {
@@ -1136,22 +1163,22 @@ export function createPortalApp(): Express {
     store.news[idx] = updated;
     touchPortalContentTimestamp(store);
     recordAudit(store, 'ویرایش خبر', updated.title);
-    saveStore(store);
+    await saveStore(store);
     res.json({ item: updated });
   });
 
-  app.delete('/api/admin/news/:id', requireAdminMiddleware, (req, res) => {
+  app.delete('/api/admin/news/:id', requireAdminMiddleware, async (req, res) => {
     const id = req.params.id.trim();
     const store = loadStore();
     store.news = store.news.filter((n) => n.id !== id);
     store.settings.featuredNewsIds = store.settings.featuredNewsIds.filter((fid) => fid !== id);
     touchPortalContentTimestamp(store);
     recordAudit(store, 'حذف خبر', `شناسه: ${id}`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true });
   });
 
-  app.post('/api/admin/notices', requireAdminMiddleware, (req, res) => {
+  app.post('/api/admin/notices', requireAdminMiddleware, async (req, res) => {
     const check = validateNoticeInput(req.body ?? {});
     if (!check.valid) {
       res.status(400).json({ error: 'اطلاعات اطلاعیه نامعتبر است.', errors: check.errors });
@@ -1162,11 +1189,11 @@ export function createPortalApp(): Express {
     store.notices.unshift(created);
     touchPortalContentTimestamp(store);
     recordAudit(store, 'ثبت اطلاعیه فوری', created.title);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ item: created });
   });
 
-  app.put('/api/admin/notices/:id', requireAdminMiddleware, (req, res) => {
+  app.put('/api/admin/notices/:id', requireAdminMiddleware, async (req, res) => {
     const id = req.params.id.trim();
     const check = validateNoticeInput({ ...(req.body ?? {}), id });
     if (!check.valid) {
@@ -1183,21 +1210,21 @@ export function createPortalApp(): Express {
     store.notices[idx] = updated;
     touchPortalContentTimestamp(store);
     recordAudit(store, 'ویرایش اطلاعیه', updated.title);
-    saveStore(store);
+    await saveStore(store);
     res.json({ item: updated });
   });
 
-  app.delete('/api/admin/notices/:id', requireAdminMiddleware, (req, res) => {
+  app.delete('/api/admin/notices/:id', requireAdminMiddleware, async (req, res) => {
     const id = req.params.id.trim();
     const store = loadStore();
     store.notices = store.notices.filter((n) => n.id !== id);
     touchPortalContentTimestamp(store);
     recordAudit(store, 'حذف اطلاعیه', `شناسه: ${id}`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true });
   });
 
-  app.patch('/api/admin/services/:trackingCode', requireAdminMiddleware, (req, res) => {
+  app.patch('/api/admin/services/:trackingCode', requireAdminMiddleware, async (req, res) => {
     const code = decodeURIComponent(req.params.trackingCode).trim().toUpperCase();
     const status = req.body?.status as RequestStatus | undefined;
     const unitNote = typeof req.body?.unitNote === 'string' ? req.body.unitNote.trim() : '';
@@ -1221,11 +1248,11 @@ export function createPortalApp(): Express {
     };
     store.requests[idx] = updated;
     recordAudit(store, 'به‌روزرسانی وضعیت پرونده', `${code} → ${status}`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ item: updated });
   });
 
-  app.delete('/api/admin/services/:trackingCode', requireAdminMiddleware, (req, res) => {
+  app.delete('/api/admin/services/:trackingCode', requireAdminMiddleware, async (req, res) => {
     const code = decodeURIComponent(req.params.trackingCode).trim().toUpperCase();
     const store = loadStore();
     const exists = store.requests.some((r) => r.trackingCode.toUpperCase() === code);
@@ -1235,11 +1262,11 @@ export function createPortalApp(): Express {
     }
     store.requests = store.requests.filter((r) => r.trackingCode.toUpperCase() !== code);
     recordAudit(store, 'حذف درخواست پیگیری', `کد رهگیری: ${code}`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ ok: true });
   });
 
-  app.put('/api/admin/settings', requireAdminMiddleware, (req, res) => {
+  app.put('/api/admin/settings', requireAdminMiddleware, async (req, res) => {
     const store = loadStore();
     const check = validatePortalSettings(req.body ?? {}, store.settings);
     if (!check.valid) {
@@ -1260,7 +1287,7 @@ export function createPortalApp(): Express {
       updatedAtIso: stamped.updatedAtIso,
     };
     recordAudit(store, 'ویرایش تنظیمات درگاه', `عنوان: ${check.sanitized.siteTitle}`);
-    saveStore(store);
+    await saveStore(store);
     res.json({ settings: store.settings });
   });
 
@@ -1314,7 +1341,7 @@ export function createPortalApp(): Express {
     const store = loadStore();
     store.media.unshift(record);
     recordAudit(store, 'بارگذاری تصویر جدید', `${key} (${Math.round(buffer.byteLength / 1024)} KB)`);
-    saveStore(store);
+    await saveStore(store);
     res.status(201).json({ item: record });
   });
 

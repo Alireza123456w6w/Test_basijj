@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/admin/
+Disallow: /api/services/
+
+Sitemap: https://dastgheyb-basij.pfmc.ir/sitemap.xml

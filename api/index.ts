@@ -13,5 +13,9 @@ export default function handler(req: IncomingMessage, res: ServerResponse) {
       req.url = remainingQuery ? `${targetRoute}?${remainingQuery}` : targetRoute;
     }
   }
+  const incoming = req as IncomingMessage & { _body?: boolean; body?: unknown; readableEnded?: boolean };
+  if (incoming.readableEnded && incoming.body !== undefined) {
+    incoming._body = true;
+  }
   return app(req, res);
 }

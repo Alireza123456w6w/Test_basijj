@@ -8,7 +8,7 @@
       "destination": "/api/index.ts?__route=/api/$1"
     },
     {
-      "source": "/((?!api/|assets/|src/).*)",
+      "source": "/((?!api/|assets/|src/|runtime-config\\.js|googledccb6446319992f6\\.html|robots\\.txt|sitemap\\.xml).*)",
       "destination": "/index.html"
     }
   ]

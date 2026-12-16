@@ -135,6 +135,41 @@ export default function App() {
     void loadPortalData();
   }, [loadPortalData]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonicalLink) {
+      canonicalLink = document.createElement('link');
+      canonicalLink.rel = 'canonical';
+      document.head.appendChild(canonicalLink);
+    }
+    canonicalLink.href = canonicalUrl;
+    const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (ogUrl) ogUrl.content = canonicalUrl;
+
+    const params = new URLSearchParams(window.location.search);
+    const qParam = params.get('q')?.trim();
+    if (qParam) {
+      setSearchQuery(qParam);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || news.length === 0) return;
+    const newsId = new URLSearchParams(window.location.search).get('news')?.trim();
+    if (newsId) {
+      const matched = news.find((item) => item.id === newsId);
+      if (matched) setSelectedArticle(matched);
+    }
+  }, [news]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const baseTitle = `${settings.siteTitle} | درگاه رسمی اطلاع‌رسانی`;
+    document.title = selectedArticle ? `${selectedArticle.title} | ${settings.siteTitle}` : baseTitle;
+  }, [selectedArticle, settings.siteTitle]);
+
   const filteredNews = useMemo(
     () => filterNews(news, { query: searchQuery, category: activeCategory }),
     [news, searchQuery, activeCategory]
