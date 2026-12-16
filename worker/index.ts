@@ -51,6 +51,13 @@ import {
   type SecurityIncidentRecord,
 } from '../src/utils/portalSecurity.ts';
 import { buildPublicationPdfBytes } from '../src/utils/pdfBuilder.ts';
+import { isAllowedPortalOrigin, normalizeOrigin } from '../src/utils/corsLogic.ts';
+import {
+  LEGACY_PLACEHOLDER_DATE_JALALI,
+  getIranClockSnapshot,
+  resolveEffectiveUpdateInfo,
+  stampNowUpdateMetadata,
+} from '../src/utils/iranTime.ts';
 
 interface KvNamespaceLike {
   get(key: string): Promise<string | null>;
@@ -137,43 +144,20 @@ let memoryAuth: StoredAuthState = {
 let ephemeralSigningSecret = '';
 let memorySequence = 1003;
 
-/*
- * Dynamic origin patterns allowed in addition to the explicit ALLOWED_ORIGIN list.
- * - *.vercel.app: covers Vercel production + preview deployments of this portal
- *   (e.g. https://test-basijj.vercel.app, https://test-basijj-abc123-foo.vercel.app).
- */
-const ALLOWED_ORIGIN_HOST_SUFFIXES = ['.vercel.app'];
-
-function isDynamicAllowedOrigin(origin: string): boolean {
-  if (!origin || !/^https:\/\//i.test(origin)) return false;
-  try {
-    const host = new URL(origin).hostname.toLowerCase();
-    return ALLOWED_ORIGIN_HOST_SUFFIXES.some(
-      (suffix) => host.endsWith(suffix) && host.length > suffix.length
-    );
-  } catch {
-    return false;
-  }
-}
-
-function isKnownAllowedOrigin(origin: string, env: WorkerEnv): boolean {
-  if (!origin) return false;
-  if (getAllowedAdminOrigins(env).includes(origin)) return true;
-  return isDynamicAllowedOrigin(origin);
-}
-
 function publicCorsHeaders(request: Request, env: WorkerEnv): Record<string, string> {
-  const origin = request.headers.get('Origin')?.trim().replace(/\/+$/, '') ?? '';
+  const rawOrigin = request.headers.get('Origin')?.trim() ?? '';
+  const cleanOrigin = normalizeOrigin(rawOrigin);
   const configured = (env.ALLOWED_ORIGIN || '')
     .split(',')
-    .map((o) => o.trim().replace(/\/+$/, ''))
+    .map((o) => o.trim())
     .filter(Boolean);
   let allowOrigin = '*';
   if (configured.length > 0 && !configured.includes('*')) {
-    if (origin && isKnownAllowedOrigin(origin, env)) {
-      allowOrigin = origin;
+    const reqOrigin = new URL(request.url).origin;
+    if (cleanOrigin && isAllowedPortalOrigin(cleanOrigin, env.ALLOWED_ORIGIN || '', reqOrigin)) {
+      allowOrigin = rawOrigin.replace(/\/+$/, '');
     } else {
-      allowOrigin = configured[0] || '*';
+      allowOrigin = 'https://alireza123456w6w.github.io';
     }
   }
   return {
@@ -184,35 +168,26 @@ function publicCorsHeaders(request: Request, env: WorkerEnv): Record<string, str
   };
 }
 
-function getAllowedAdminOrigins(env: WorkerEnv): string[] {
-  const configured = (env.ALLOWED_ORIGIN || '')
-    .split(',')
-    .map((o) => o.trim().replace(/\/+$/, ''))
-    .filter((o) => o && o !== '*');
-  const defaults = ['https://alireza123456w6w.github.io', 'http://localhost:3000', 'http://127.0.0.1:3000'];
-  return Array.from(new Set([...configured, ...defaults]));
-}
-
 function adminCorsHeaders(request: Request, env: WorkerEnv): Record<string, string> {
-  const origin = request.headers.get('Origin')?.trim().replace(/\/+$/, '') ?? '';
+  const rawOrigin = request.headers.get('Origin')?.trim() ?? '';
+  const reqOrigin = new URL(request.url).origin;
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     Vary: 'Origin',
   };
 
-  if (origin && isKnownAllowedOrigin(origin, env)) {
-    headers['Access-Control-Allow-Origin'] = origin;
+  if (rawOrigin && isAllowedPortalOrigin(rawOrigin, env.ALLOWED_ORIGIN || '', reqOrigin)) {
+    headers['Access-Control-Allow-Origin'] = rawOrigin.replace(/\/+$/, '');
   }
   return headers;
 }
 
 function isOriginAllowedForAdmin(request: Request, env: WorkerEnv): boolean {
-  const origin = request.headers.get('Origin')?.trim().replace(/\/+$/, '');
-  if (!origin) return true; // Non-browser CLI / curl or same-origin without Origin header
-  const reqOrigin = new URL(request.url).origin.replace(/\/+$/, '');
-  if (origin === reqOrigin) return true;
-  return isKnownAllowedOrigin(origin, env);
+  const origin = request.headers.get('Origin')?.trim() ?? '';
+  if (!origin) return true;
+  const reqOrigin = new URL(request.url).origin;
+  return isAllowedPortalOrigin(origin, env.ALLOWED_ORIGIN || '', reqOrigin);
 }
 
 function jsonResponse(
@@ -432,6 +407,40 @@ async function saveSettings(env: WorkerEnv, settings: PortalSettings): Promise<v
   await setKvValue(env, 'portal_settings', settings);
 }
 
+async function touchPortalContentTimestamp(env: WorkerEnv): Promise<PortalSettings> {
+  const current = await getSettings(env);
+  const stamped = stampNowUpdateMetadata();
+  const next: PortalSettings = {
+    ...current,
+    currentDateJalali: stamped.currentDateJalali,
+    updatedDateJalali: stamped.updatedDateJalali,
+    updatedAtIso: stamped.updatedAtIso,
+  };
+  await saveSettings(env, next);
+  return next;
+}
+
+async function buildPublicSettingsForWorker(
+  env: WorkerEnv,
+  settings?: PortalSettings,
+  auditLogs?: AdminAuditEntry[]
+): Promise<PortalSettings> {
+  const baseSettings = settings ?? (await getSettings(env));
+  const logs = auditLogs ?? (await listAuditLogs(env));
+  const eff = resolveEffectiveUpdateInfo({
+    updatedAtIso: baseSettings.updatedAtIso,
+    updatedDateJalali: baseSettings.updatedDateJalali,
+    auditTimestampsIso: logs.map((a) => a.timestampIso),
+    fallbackIso: new Date().toISOString(),
+  });
+  return {
+    ...baseSettings,
+    currentDateJalali: getIranClockSnapshot().jalaliLong,
+    updatedAtIso: eff.updatedAtIso,
+    updatedDateJalali: eff.updatedDateJalali,
+  };
+}
+
 async function getNewsList(env: WorkerEnv): Promise<NewsArticle[]> {
   const flags = await getVisibilityFlags(env);
   let items: NewsArticle[] = memoryNews;
@@ -569,11 +578,12 @@ async function saveServiceRequest(
   env: WorkerEnv,
   input: ServiceSubmissionInput
 ): Promise<ServiceRequestRecord> {
-  let trackingCode = generateRandomTrackingCode('1405');
+  const snap = getIranClockSnapshot();
+  let trackingCode = generateRandomTrackingCode(String(snap.jalaliYear));
   for (let i = 0; i < 5; i++) {
     const existing = await findServiceRequest(env, trackingCode);
     if (!existing) break;
-    trackingCode = generateRandomTrackingCode('1405');
+    trackingCode = generateRandomTrackingCode(String(snap.jalaliYear));
   }
 
   const meta = SERVICE_METADATA[input.serviceType];
@@ -581,8 +591,8 @@ async function saveServiceRequest(
     ...input,
     trackingCode,
     status: 'pending',
-    submittedAtJalali: '۱۴۰۵/۰۹/۲۴',
-    createdAtIso: new Date().toISOString(),
+    submittedAtJalali: snap.jalaliNumeric,
+    createdAtIso: snap.iso,
     unitNote: meta.unitNote,
   };
 
@@ -912,24 +922,26 @@ export default {
         );
       }
 
-      const [news, notices, settings, multimedia] = await Promise.all([
+      const [news, notices, settings, multimedia, auditLogs] = await Promise.all([
         getNewsList(env),
         getNoticesList(env),
         getSettings(env),
         getMultimedia(env),
+        listAuditLogs(env),
       ]);
+      const publicSettings = await buildPublicSettingsForWorker(env, settings, auditLogs);
       const visibleNews = news
         .filter((n) => !n.hidden)
         .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
       const visibleNotices = notices.filter((n) => !n.hidden);
-      const slides = buildHeroSlidesFromNews(visibleNews, settings.featuredNewsIds);
+      const slides = buildHeroSlidesFromNews(visibleNews, publicSettings.featuredNewsIds);
       return jsonResponse(
         {
           dbConnected: true,
           slides,
           notices: visibleNotices,
           news: visibleNews,
-          settings,
+          settings: publicSettings,
           multimedia,
         },
         200,
@@ -1365,12 +1377,14 @@ export default {
         loadAuthState(env),
       ]);
 
+      const publicSettings = await buildPublicSettingsForWorker(env, settings, auditLogs);
+
       return jsonResponse(
         {
           news,
           notices,
           multimedia,
-          settings,
+          settings: publicSettings,
           requests,
           media,
           auditLogs,
@@ -1481,13 +1495,20 @@ export default {
       if (!check.valid) {
         return jsonResponse({ error: 'مقادیر حالت بروزرسانی نامعتبر است.', errors: check.errors }, 400, admHeaders);
       }
-      await saveSettings(env, check.sanitized);
+      const stamped = stampNowUpdateMetadata();
+      const updatedSettings: PortalSettings = {
+        ...check.sanitized,
+        currentDateJalali: stamped.currentDateJalali,
+        updatedDateJalali: stamped.updatedDateJalali,
+        updatedAtIso: stamped.updatedAtIso,
+      };
+      await saveSettings(env, updatedSettings);
       await appendAuditLog(
         env,
-        check.sanitized.maintenanceMode ? 'فعال‌سازی حالت بروزرسانی' : 'پایان حالت بروزرسانی',
-        check.sanitized.maintenanceTitle
+        updatedSettings.maintenanceMode ? 'فعال‌سازی حالت بروزرسانی' : 'پایان حالت بروزرسانی',
+        updatedSettings.maintenanceTitle
       );
-      return jsonResponse({ settings: check.sanitized }, 200, admHeaders);
+      return jsonResponse({ settings: updatedSettings }, 200, admHeaders);
     }
 
     if (request.method === 'POST' && path.startsWith('/api/admin/multimedia/')) {
@@ -1510,6 +1531,7 @@ export default {
         if (idx >= 0) mm.photos[idx] = check.sanitized;
         else mm.photos.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, 'مدیریت گالری تصاویر', check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -1520,6 +1542,7 @@ export default {
         if (idx >= 0) mm.videos[idx] = check.sanitized;
         else mm.videos.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, 'مدیریت گزارش ویدیویی', check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -1530,6 +1553,7 @@ export default {
         if (idx >= 0) mm.audio[idx] = check.sanitized;
         else mm.audio.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, 'مدیریت صوت و پادکست', check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -1540,6 +1564,7 @@ export default {
         if (idx >= 0) mm.publications[idx] = check.sanitized;
         else mm.publications.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, 'مدیریت نشریه پایگاه', check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -1560,6 +1585,7 @@ export default {
       else return jsonResponse({ error: 'بخش چندرسانه‌ای نامعتبر است.' }, 404, admHeaders);
 
       await saveMultimedia(env, mm);
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, 'حذف مورد چندرسانه‌ای', `${kind}: ${id}`);
       return jsonResponse({ ok: true, multimedia: mm }, 200, admHeaders);
     }
@@ -1617,6 +1643,7 @@ export default {
         memoryNews = [created, ...memoryNews];
       }
 
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, 'انتشار خبر جدید', created.title);
       return jsonResponse({ item: created }, 201, admHeaders);
     }
@@ -1677,6 +1704,7 @@ export default {
         memoryNews = memoryNews.map((item) => (item.id === id ? updated : item));
       }
 
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, 'ویرایش خبر', updated.title);
       return jsonResponse({ item: updated }, 200, admHeaders);
     }
@@ -1697,6 +1725,7 @@ export default {
       flags.hiddenNewsIds = flags.hiddenNewsIds.filter((x) => x !== id);
       flags.pinnedNewsIds = flags.pinnedNewsIds.filter((x) => x !== id);
       await saveVisibilityFlags(env, flags);
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, 'حذف خبر', `شناسه: ${id}`);
       return jsonResponse({ ok: true }, 200, admHeaders);
     }
@@ -1753,6 +1782,7 @@ export default {
         memoryNotices = [created, ...memoryNotices];
       }
 
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, 'ثبت اطلاعیه فوری', created.title);
       return jsonResponse({ item: created }, 201, admHeaders);
     }
@@ -1806,6 +1836,7 @@ export default {
         memoryNotices = memoryNotices.map((item) => (item.id === id ? updated : item));
       }
 
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, 'ویرایش اطلاعیه', updated.title);
       return jsonResponse({ item: updated }, 200, admHeaders);
     }
@@ -1827,6 +1858,7 @@ export default {
       flags.hiddenNoticeIds = flags.hiddenNoticeIds.filter((x) => x !== id);
       await saveVisibilityFlags(env, flags);
 
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, 'حذف اطلاعیه', `شناسه: ${id}`);
       return jsonResponse({ ok: true }, 200, admHeaders);
     }
@@ -1934,9 +1966,23 @@ export default {
         return jsonResponse({ error: 'تنظیمات وارد شده معتبر نیست.', errors: check.errors }, 400, admHeaders);
       }
 
-      await saveSettings(env, check.sanitized);
-      await appendAuditLog(env, 'ویرایش تنظیمات درگاه', `عنوان: ${check.sanitized.siteTitle}`);
-      return jsonResponse({ settings: check.sanitized }, 200, admHeaders);
+      const stamped = stampNowUpdateMetadata();
+      const incomingUpdated = typeof body.updatedDateJalali === 'string' ? body.updatedDateJalali.trim() : '';
+      const userExplicitlyChangedDate =
+        Boolean(incomingUpdated) &&
+        incomingUpdated !== current.updatedDateJalali &&
+        incomingUpdated !== LEGACY_PLACEHOLDER_DATE_JALALI;
+
+      const finalSettings: PortalSettings = {
+        ...check.sanitized,
+        currentDateJalali: stamped.currentDateJalali,
+        updatedDateJalali: userExplicitlyChangedDate ? incomingUpdated : stamped.updatedDateJalali,
+        updatedAtIso: stamped.updatedAtIso,
+      };
+
+      await saveSettings(env, finalSettings);
+      await appendAuditLog(env, 'ویرایش تنظیمات درگاه', `عنوان: ${finalSettings.siteTitle}`);
+      return jsonResponse({ settings: finalSettings }, 200, admHeaders);
     }
 
     // Upload Media to Cloudflare R2 (or D1 fallback)

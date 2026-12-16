@@ -1,3 +1,5 @@
+import { getIranClockSnapshot, isValidIsoTimestamp } from './iranTime.ts';
+
 export type NewsCategory =
   | 'all'
   | 'jehadi'
@@ -147,6 +149,7 @@ export interface PortalSettings {
   virastyHandle: string;
   aparatHandle: string;
   updatedDateJalali: string;
+  updatedAtIso?: string;
   featuredNewsIds: string[];
   // Maintenance & Granular Site Management
   maintenanceMode: boolean;
@@ -297,6 +300,24 @@ export function normalizeDigits(input: string): string {
     '٩': '9',
   };
   return input.replace(/[۰-۹٠-٩]/g, (ch) => persianMap[ch] ?? ch);
+}
+
+export function sanitizeNumericInput(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined) return '';
+  return normalizeDigits(String(raw)).replace(/[^\d]/g, '');
+}
+
+export function clampIntegerInput(
+  raw: string | number | null | undefined,
+  min: number,
+  max: number,
+  fallback: number
+): number {
+  const digits = sanitizeNumericInput(raw);
+  if (!digits) return fallback;
+  const parsed = Number(digits);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(parsed)));
 }
 
 export function normalizePersianText(input: string): string {
@@ -516,13 +537,13 @@ export function validateNewsInput(
   }
 
   const author = (input.author ?? '').trim() || 'روابط عمومی پایگاه شهید دستغیب';
-  const date = (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴';
+  const date = (input.date ?? '').trim() || getIranClockSnapshot().jalaliNumeric;
   const img = (input.img ?? '').trim() || PORTAL_IMAGES.heroCommemoration;
   if (!isSafeAssetOrHttpUrl(img)) {
     errors.img = 'نشانی تصویر نامعتبر است (تنها مسیرهای داخلی یا http/https مجاز است).';
   }
 
-  const readingMinutes = Math.min(30, Math.max(1, Math.round(Number(input.readingMinutes) || 3)));
+  const readingMinutes = clampIntegerInput(input.readingMinutes, 1, 30, 3);
   const alt = (input.alt ?? '').trim() || title;
   const caption = (input.caption ?? '').trim() || title;
   const customLabel = (input.categoryLabel ?? '').trim();
@@ -580,7 +601,7 @@ export function validateNoticeInput(
 
   const location = (input.location ?? '').trim() || 'پایگاه مقاومت بسیج شهید دستغیب کنگاور';
   const schedule = (input.schedule ?? '').trim() || 'طبق برنامه هفتگی پایگاه';
-  const date = (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴';
+  const date = (input.date ?? '').trim() || getIranClockSnapshot().jalaliNumeric;
 
   let actionServiceType: ServiceType | undefined;
   if (input.actionServiceType && input.actionServiceType in SERVICE_METADATA) {
@@ -652,8 +673,8 @@ export function validatePortalSettings(
     ? input.featuredNewsIds.map((id) => String(id).trim()).filter(Boolean).slice(0, 5)
     : fallback.featuredNewsIds;
 
-  const maxFailedAttempts = Math.max(2, Math.min(10, Math.round(Number(input.maxFailedAttempts ?? fallback.maxFailedAttempts) || 3)));
-  const ipBanMinutes = Math.max(5, Math.min(1440, Math.round(Number(input.ipBanMinutes ?? fallback.ipBanMinutes) || 30)));
+  const maxFailedAttempts = clampIntegerInput(input.maxFailedAttempts, 2, 10, fallback.maxFailedAttempts);
+  const ipBanMinutes = clampIntegerInput(input.ipBanMinutes, 5, 1440, fallback.ipBanMinutes);
 
   const trimHandle = (incoming: unknown, prev: string) =>
     incoming !== undefined ? String(incoming).trim().slice(0, 120) : prev;
@@ -688,6 +709,9 @@ export function validatePortalSettings(
       virastyHandle: trimHandle(input.virastyHandle, fallback.virastyHandle),
       aparatHandle: trimHandle(input.aparatHandle, fallback.aparatHandle),
       updatedDateJalali: (input.updatedDateJalali ?? fallback.updatedDateJalali).trim() || fallback.updatedDateJalali,
+      updatedAtIso: isValidIsoTimestamp(input.updatedAtIso)
+        ? input.updatedAtIso
+        : fallback.updatedAtIso,
       featuredNewsIds,
       maintenanceMode: Boolean(input.maintenanceMode),
       maintenanceTitle,
@@ -845,8 +869,8 @@ export function validatePhotoGalleryInput(
     valid: true,
     sanitized: {
       id: (input.id ?? '').trim() || `photo-${Date.now()}`,
-      date: (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴',
-      photoCount: Math.max(frames.length, Number(input.photoCount) || frames.length),
+      date: (input.date ?? '').trim() || getIranClockSnapshot().jalaliNumeric,
+      photoCount: Math.max(frames.length, clampIntegerInput(input.photoCount, 1, 500, frames.length)),
       title,
       photographer: (input.photographer ?? '').trim() || 'واحد رسانه پایگاه کنگاور',
       coverImg,
@@ -945,7 +969,7 @@ export function validateVideoReportInput(
       id: (input.id ?? '').trim() || `video-${Date.now()}`,
       kindLabel: (input.kindLabel ?? '').trim() || 'گزارش خبری',
       duration: (input.duration ?? '').trim() || '۰۵:۰۰',
-      date: (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴',
+      date: (input.date ?? '').trim() || getIranClockSnapshot().jalaliNumeric,
       title,
       summary,
       thumbnail,
@@ -973,11 +997,11 @@ export function validateAudioTrackInput(
       icon: input.icon === 'mic' ? 'mic' : 'headphones',
       title,
       duration: (input.duration ?? '').trim() || '۰۵:۰۰',
-      durationSeconds: Math.max(30, Math.min(7200, Math.round(Number(input.durationSeconds) || 300))),
-      date: (input.date ?? '').trim() || '۱۴۰۵/۰۹/۲۴',
+      durationSeconds: clampIntegerInput(input.durationSeconds, 30, 7200, 300),
+      date: (input.date ?? '').trim() || getIranClockSnapshot().jalaliNumeric,
       speaker: (input.speaker ?? '').trim() || 'واحد فرهنگی پایگاه شهید دستغیب',
       description: (input.description ?? '').trim() || title,
-      baseFreqHz: Number(input.baseFreqHz) || 260,
+      baseFreqHz: clampIntegerInput(input.baseFreqHz, 80, 1200, 260),
     },
   };
 }
@@ -1004,8 +1028,8 @@ export function validatePublicationInput(
       issueLabel: (input.issueLabel ?? '').trim() || 'شماره ویژه ۱۴۰۵',
       title,
       subtitle: (input.subtitle ?? '').trim() || 'ویژه‌نامه پایگاه مقاومت بسیج شهید دستغیب',
-      pages: Math.max(1, Math.min(500, Math.round(Number(input.pages) || 12))),
-      fileSizeKb: Math.max(10, Math.min(50000, Math.round(Number(input.fileSizeKb) || 350))),
+      pages: clampIntegerInput(input.pages, 1, 500, 12),
+      fileSizeKb: clampIntegerInput(input.fileSizeKb, 10, 50000, 350),
       coverImg,
       alt: (input.alt ?? '').trim() || title,
       highlights: rawHighlights.length > 0 ? rawHighlights : [title],
@@ -1443,9 +1467,11 @@ export const SEED_SERVICE_REQUESTS: ServiceRequestRecord[] = [
   },
 ];
 
+const HAS_REAL_MODULE_CLOCK = Date.now() >= Date.UTC(2020, 0, 1);
+
 export const INITIAL_PORTAL_SETTINGS: PortalSettings = {
   bismillahText: 'بسم الله الرحمن الرحیم',
-  currentDateJalali: 'دوشنبه ۲۴ آذر ۱۴۰۵',
+  currentDateJalali: HAS_REAL_MODULE_CLOCK ? getIranClockSnapshot().jalaliLong : '',
   districtName: 'ناحیه مقاومت بسیج شهرستان کنگاور',
   siteTitle: 'پایگاه مقاومت بسیج شهید دستغیب کنگاور',
   siteSubtitle: 'درگاه رسمی اطلاع‌رسانی، فعالیت‌های فرهنگی، جهادی و میز خدمات الکترونیک محله',
@@ -1463,7 +1489,7 @@ export const INITIAL_PORTAL_SETTINGS: PortalSettings = {
   shadHandle: '',
   virastyHandle: '@basij_kangavar',
   aparatHandle: 'aparat.com/dastgheib_kangavar',
-  updatedDateJalali: '۱۴۰۵/۰۹/۲۴',
+  updatedDateJalali: HAS_REAL_MODULE_CLOCK ? getIranClockSnapshot().jalaliNumeric : '',
   featuredNewsIds: ['news-0', 'news-1', 'news-2'],
   maintenanceMode: false,
   maintenanceTitle: 'درگاه پایگاه در حال بروزرسانی و ارتقای فنی است',

@@ -27,6 +27,7 @@ import {
   type VideoReportItem,
 } from '../utils/portalLogic';
 import { resolveApiUrl, resolveAssetUrl } from '../utils/runtimeConfig';
+import { FramedImage } from './FramedImage';
 
 interface ModalShellProps {
   title: string;
@@ -34,7 +35,7 @@ interface ModalShellProps {
   children: React.ReactNode;
 }
 
-function ModalShell({ title, onClose, children }: ModalShellProps) {
+export function ModalShell({ title, onClose, children }: ModalShellProps) {
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') onClose();
@@ -83,11 +84,10 @@ export function ArticleModal({
     <ModalShell title={article.categoryLabel} onClose={onClose}>
       <article className="flex flex-col gap-gutter-md">
         <figure className="flex flex-col gap-gutter-xs">
-          <img
+          <FramedImage
             src={resolveAssetUrl(article.img)}
             alt={article.alt}
-            referrerPolicy="no-referrer"
-            className="w-full aspect-video object-cover rounded border border-light-outline-variant"
+            className="w-full aspect-video rounded border border-light-outline-variant"
           />
           <figcaption className="font-label text-label-sm text-light-on-surface-variant">
             {article.caption}
@@ -196,11 +196,10 @@ export function PhotoLightboxModal({
     <ModalShell title={gallery.title} onClose={onClose}>
       <div className="flex flex-col gap-gutter-md">
         <div className="bg-light-primary rounded overflow-hidden border border-light-outline-variant">
-          <img
+          <FramedImage
             src={resolveAssetUrl(frame.img)}
             alt={frame.caption}
-            referrerPolicy="no-referrer"
-            className="w-full aspect-[4/3] object-cover"
+            className="w-full aspect-[4/3]"
           />
         </div>
         <p className="font-body text-body-md text-light-on-surface">{frame.caption}</p>
@@ -267,13 +266,13 @@ export function VideoPlayerModal({
             />
           ) : (
             <>
-              <img
+              <FramedImage
                 src={resolveAssetUrl(video.thumbnail)}
                 alt={video.alt}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover opacity-80"
+                imgClassName="opacity-80"
+                className="w-full h-full"
               />
-              <div className="absolute inset-x-0 bottom-0 bg-light-primary/95 text-light-on-primary p-gutter-md border-t-2 border-gold-accent flex items-center justify-between gap-gutter-md">
+              <div className="absolute inset-x-0 bottom-0 z-10 bg-light-primary/95 text-light-on-primary p-gutter-md border-t-2 border-gold-accent flex items-center justify-between gap-gutter-md">
                 <div className="flex items-center gap-gutter-sm">
                   <Play className="w-4 h-4 text-gold-accent fill-current shrink-0" aria-hidden="true" />
                   <span className="font-label text-label-sm">
@@ -356,10 +355,10 @@ export function PublicationModal({
     <ModalShell title={publication.title} onClose={onClose}>
       <div className="flex flex-col gap-gutter-md">
         <div className="flex flex-col sm:flex-row gap-gutter-md">
-          <img
+          <FramedImage
             src={resolveAssetUrl(publication.coverImg)}
             alt={publication.alt}
-            className="w-28 h-40 object-cover rounded-sm border border-light-outline-variant shrink-0"
+            className="w-28 h-40 rounded-sm border border-light-outline-variant shrink-0"
           />
           <div className="flex flex-col gap-gutter-xs">
             <span className="font-label text-label-sm font-medium text-light-secondary tabular-nums">

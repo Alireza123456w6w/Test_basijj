@@ -1,4 +1,5 @@
 import { AtSign, Lock, MapPin, Phone } from 'lucide-react';
+import { formatIranUpdateDisplay } from '../utils/iranTime';
 import { PORTAL_IMAGES, getFooterMessengerInfo, type PortalSettings } from '../utils/portalLogic';
 import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
@@ -7,6 +8,7 @@ interface PortalFooterProps {
   settings: PortalSettings;
   onSelectMediaTab: (tab: MediaTabKey) => void;
   onOpenChannels: () => void;
+  onOpenClock: () => void;
   onOpenAdmin: () => void;
 }
 
@@ -14,6 +16,7 @@ export function PortalFooter({
   settings,
   onSelectMediaTab,
   onOpenChannels,
+  onOpenClock,
   onOpenAdmin,
 }: PortalFooterProps) {
   function scrollToSection(id: string, mediaTab?: MediaTabKey) {
@@ -212,9 +215,15 @@ export function PortalFooter({
               <Lock className="w-3.5 h-3.5" aria-hidden="true" />
               <span>ورود به پنل مدیریت</span>
             </button>
-            <span className="font-label text-label-sm text-gold-accent tabular-nums">
-              به‌روزرسانی: {settings.updatedDateJalali}
-            </span>
+            <button
+              type="button"
+              onClick={onOpenClock}
+              title="مشاهده ساعت دیواری و جزئیات زمان آخرین به‌روزرسانی"
+              className="font-label text-label-sm text-gold-accent hover:text-light-on-primary tabular-nums cursor-pointer transition-colors duration-150"
+            >
+              آخرین به‌روزرسانی:{' '}
+              {formatIranUpdateDisplay(settings.updatedAtIso, settings.updatedDateJalali).fullText}
+            </button>
           </div>
         </div>
       </div>

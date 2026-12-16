@@ -1,0 +1,9 @@
+node_modules
+dist
+.data
+.git
+.github
+.playwright-cli
+.env
+*.log
+worker/cloudflare-dashboard-worker.js

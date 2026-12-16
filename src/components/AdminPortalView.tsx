@@ -30,12 +30,15 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
+import { getIranClockSnapshot } from '../utils/iranTime';
 import {
   DOMESTIC_MESSENGERS_CATALOG,
   PORTAL_IMAGES,
   SERVICE_METADATA,
+  clampIntegerInput,
   formatStatusLabel,
   getActiveDomesticMessengers,
+  sanitizeNumericInput,
   toPersianDigits,
   type AdminAuditEntry,
   type AudioTrackItem,
@@ -55,6 +58,7 @@ import {
 } from '../utils/portalLogic';
 import type { IpLockRecord, SecurityIncidentRecord } from '../utils/portalSecurity';
 import { resolveApiUrl, resolveAssetUrl } from '../utils/runtimeConfig';
+import { FramedImage } from './FramedImage';
 
 type AdminTab = 'news' | 'notices' | 'multimedia' | 'services' | 'security' | 'settings' | 'cloudflare';
 type MultimediaSubTab = 'photos' | 'videos' | 'audio' | 'publications';
@@ -133,9 +137,9 @@ export function AdminPortalView({
   const [showNewsForm, setShowNewsForm] = useState(false);
   const [newsTitle, setNewsTitle] = useState('');
   const [newsCategory, setNewsCategory] = useState<Exclude<NewsCategory, 'all'>>('jehadi');
-  const [newsDate, setNewsDate] = useState('۱۴۰۵/۰۹/۲۴');
+  const [newsDate, setNewsDate] = useState(() => getIranClockSnapshot().jalaliNumeric);
   const [newsAuthor, setNewsAuthor] = useState('روابط عمومی پایگاه شهید دستغیب');
-  const [newsReadMin, setNewsReadMin] = useState(3);
+  const [newsReadMin, setNewsReadMin] = useState('3');
   const [newsImg, setNewsImg] = useState(PORTAL_IMAGES.heroCommemoration);
   const [newsCaption, setNewsCaption] = useState('');
   const [newsSummary, setNewsSummary] = useState('');
@@ -150,7 +154,7 @@ export function AdminPortalView({
   const [showNoticeForm, setShowNoticeForm] = useState(false);
   const [noticeBadge, setNoticeBadge] = useState('اطلاعیه جدید');
   const [noticeVariant, setNoticeVariant] = useState<NoticeBadgeVariant>('important');
-  const [noticeDate, setNoticeDate] = useState('۱۴۰۵/۰۹/۲۴');
+  const [noticeDate, setNoticeDate] = useState(() => getIranClockSnapshot().jalaliNumeric);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeSummary, setNoticeSummary] = useState('');
   const [noticeLocation, setNoticeLocation] = useState('محله شهید دستغیب کنگاور — مسجد پایگاه');
@@ -169,16 +173,16 @@ export function AdminPortalView({
     date: string;
     photographer: string;
     coverImg: string;
-    photoCount: number;
+    photoCount: string;
     imageUrlsText: string;
-  }>({
+  }>(() => ({
     title: '',
-    date: '۱۴۰۵/۰۹/۲۴',
+    date: getIranClockSnapshot().jalaliNumeric,
     photographer: 'واحد رسانه پایگاه کنگاور',
     coverImg: PORTAL_IMAGES.jehadiAid,
-    photoCount: 12,
+    photoCount: '12',
     imageUrlsText: '',
-  });
+  }));
   const [videoDraft, setVideoDraft] = useState<{
     id?: string;
     title: string;
@@ -188,15 +192,15 @@ export function AdminPortalView({
     summary: string;
     thumbnail: string;
     aparatUrl: string;
-  }>({
+  }>(() => ({
     title: '',
     kindLabel: 'گزارش خبری',
     duration: '۰۴:۲۰',
-    date: '۱۴۰۵/۰۹/۲۴',
+    date: getIranClockSnapshot().jalaliNumeric,
     summary: '',
     thumbnail: PORTAL_IMAGES.heroCommemoration,
     aparatUrl: '',
-  });
+  }));
   const [audioDraft, setAudioDraft] = useState<{
     id?: string;
     title: string;
@@ -206,15 +210,15 @@ export function AdminPortalView({
     date: string;
     speaker: string;
     description: string;
-  }>({
+  }>(() => ({
     title: '',
     icon: 'headphones',
     duration: '۰۵:۰۰',
     durationSeconds: 300,
-    date: '۱۴۰۵/۰۹/۲۴',
+    date: getIranClockSnapshot().jalaliNumeric,
     speaker: 'واحد فرهنگی پایگاه شهید دستغیب',
     description: '',
-  });
+  }));
   const [pubDraft, setPubDraft] = useState<{
     id?: string;
     issueLabel: string;
@@ -241,12 +245,14 @@ export function AdminPortalView({
 
   // Security manual block form
   const [blockIpInput, setBlockIpInput] = useState('');
-  const [blockMinutesInput, setBlockMinutesInput] = useState(60);
+  const [blockMinutesInput, setBlockMinutesInput] = useState('60');
   const [blockReasonInput, setBlockReasonInput] = useState('مسدودسازی امنیتی توسط فرماندهی پایگاه');
   const [securityBusy, setSecurityBusy] = useState(false);
 
   // Portal settings draft
   const [settingsDraft, setSettingsDraft] = useState<PortalSettings | null>(null);
+  const [maxFailedInput, setMaxFailedInput] = useState('3');
+  const [ipBanInput, setIpBanInput] = useState('30');
   const [savingSettings, setSavingSettings] = useState(false);
 
   // Change password state
@@ -311,6 +317,8 @@ export function AdminPortalView({
       }
       setOverview(data);
       setSettingsDraft(data.settings);
+      setMaxFailedInput(String(data.settings.maxFailedAttempts));
+      setIpBanInput(String(data.settings.ipBanMinutes));
       const drafts: Record<string, { status: RequestStatus; unitNote: string }> = {};
       for (const req of data.requests) {
         drafts[req.trackingCode] = { status: req.status, unitNote: req.unitNote };
@@ -445,9 +453,9 @@ export function AdminPortalView({
     setEditingNewsId(null);
     setNewsTitle('');
     setNewsCategory('jehadi');
-    setNewsDate(settingsDraft?.updatedDateJalali ?? '۱۴۰۵/۰۹/۲۴');
+    setNewsDate(getIranClockSnapshot().jalaliNumeric);
     setNewsAuthor('روابط عمومی پایگاه شهید دستغیب');
-    setNewsReadMin(3);
+    setNewsReadMin('3');
     setNewsImg(PORTAL_IMAGES.heroCommemoration);
     setNewsCaption('');
     setNewsSummary('');
@@ -463,7 +471,7 @@ export function AdminPortalView({
     setNewsCategory(article.category);
     setNewsDate(article.date);
     setNewsAuthor(article.author);
-    setNewsReadMin(article.readingMinutes);
+    setNewsReadMin(String(article.readingMinutes));
     setNewsImg(article.img);
     setNewsCaption(article.caption);
     setNewsSummary(article.summary);
@@ -545,7 +553,7 @@ export function AdminPortalView({
       category: newsCategory,
       date: newsDate,
       author: newsAuthor,
-      readingMinutes: newsReadMin,
+      readingMinutes: clampIntegerInput(newsReadMin, 1, 30, 3),
       img: newsImg,
       alt: newsCaption || newsTitle,
       caption: newsCaption || newsTitle,
@@ -639,7 +647,7 @@ export function AdminPortalView({
     setEditingNoticeId(null);
     setNoticeBadge('اطلاعیه مهم');
     setNoticeVariant('important');
-    setNoticeDate(settingsDraft?.updatedDateJalali ?? '۱۴۰۵/۰۹/۲۴');
+    setNoticeDate(getIranClockSnapshot().jalaliNumeric);
     setNoticeTitle('');
     setNoticeSummary('');
     setNoticeLocation('محله شهید دستغیب کنگاور — شبستان مسجد پایگاه');
@@ -808,6 +816,11 @@ export function AdminPortalView({
     if (!adminToken || !settingsDraft) return;
     setSavingSettings(true);
     setBannerMsg(null);
+    const nextSettings: PortalSettings = {
+      ...settingsDraft,
+      maxFailedAttempts: clampIntegerInput(maxFailedInput, 2, 10, settingsDraft.maxFailedAttempts),
+      ipBanMinutes: clampIntegerInput(ipBanInput, 5, 1440, settingsDraft.ipBanMinutes),
+    };
     try {
       const res = await fetch(resolveApiUrl('/api/admin/settings'), {
         method: 'PUT',
@@ -815,7 +828,7 @@ export function AdminPortalView({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${adminToken}`,
         },
-        body: JSON.stringify(settingsDraft),
+        body: JSON.stringify(nextSettings),
       });
       const data = (await res.json()) as { settings?: PortalSettings; error?: string; errors?: Record<string, string> };
       if (!res.ok || !data.settings) {
@@ -824,6 +837,8 @@ export function AdminPortalView({
         return;
       }
       setSettingsDraft(data.settings);
+      setMaxFailedInput(String(data.settings.maxFailedAttempts));
+      setIpBanInput(String(data.settings.ipBanMinutes));
       setBannerMsg({ type: 'ok', text: 'تنظیمات عمومی درگاه با موفقیت ذخیره و اعمال شد.' });
       await fetchOverview(adminToken);
       await onPortalMutated();
@@ -977,7 +992,7 @@ export function AdminPortalView({
         },
         body: JSON.stringify({
           ip: blockIpInput.trim(),
-          minutes: blockMinutesInput,
+          minutes: clampIntegerInput(blockMinutesInput, 5, 10080, 60),
           reason: blockReasonInput.trim(),
         }),
       });
@@ -1021,7 +1036,10 @@ export function AdminPortalView({
           : [{ img: photoDraft.coverImg, caption: photoDraft.title }];
       payload = {
         ...photoDraft,
-        photoCount: Math.max(photoDraft.photoCount || 1, effectiveFrames.length),
+        photoCount: Math.max(
+          clampIntegerInput(photoDraft.photoCount, 1, 500, effectiveFrames.length),
+          effectiveFrames.length
+        ),
         frames: effectiveFrames,
       };
     } else if (kind === 'videos') {
@@ -1055,10 +1073,10 @@ export function AdminPortalView({
       if (kind === 'photos') {
         setPhotoDraft({
           title: '',
-          date: '۱۴۰۵/۰۹/۲۴',
+          date: getIranClockSnapshot().jalaliNumeric,
           photographer: 'واحد رسانه پایگاه کنگاور',
           coverImg: PORTAL_IMAGES.jehadiAid,
-          photoCount: 12,
+          photoCount: '12',
           imageUrlsText: '',
         });
       } else if (kind === 'videos') {
@@ -1066,7 +1084,7 @@ export function AdminPortalView({
           title: '',
           kindLabel: 'گزارش خبری',
           duration: '۰۴:۲۰',
-          date: '۱۴۰۵/۰۹/۲۴',
+          date: getIranClockSnapshot().jalaliNumeric,
           summary: '',
           thumbnail: PORTAL_IMAGES.heroCommemoration,
           aparatUrl: '',
@@ -1077,7 +1095,7 @@ export function AdminPortalView({
           icon: 'headphones',
           duration: '۰۵:۰۰',
           durationSeconds: 300,
-          date: '۱۴۰۵/۰۹/۲۴',
+          date: getIranClockSnapshot().jalaliNumeric,
           speaker: 'واحد فرهنگی پایگاه شهید دستغیب',
           description: '',
         });
@@ -1649,11 +1667,12 @@ export function AdminPortalView({
                             </label>
                             <input
                               id="adm-news-mins"
-                              type="number"
-                              min={1}
-                              max={30}
+                              type="text"
+                              inputMode="numeric"
+                              dir="ltr"
                               value={newsReadMin}
-                              onChange={(e) => setNewsReadMin(Number(e.target.value) || 3)}
+                              onChange={(e) => setNewsReadMin(sanitizeNumericInput(e.target.value))}
+                              onBlur={() => setNewsReadMin((prev) => String(clampIntegerInput(prev, 1, 30, 3)))}
                               className="bg-light-surface border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-mono text-mono-sm"
                             />
                           </div>
@@ -1810,10 +1829,10 @@ export function AdminPortalView({
                         className="p-gutter-md flex flex-col sm:flex-row sm:items-center justify-between gap-gutter-md"
                       >
                         <div className="flex items-start gap-gutter-md">
-                          <img
+                          <FramedImage
                             src={resolveAssetUrl(article.img)}
                             alt={article.alt}
-                            className="w-24 h-16 object-cover rounded-sm border border-light-outline-variant shrink-0"
+                            className="w-24 h-16 rounded-sm border border-light-outline-variant shrink-0"
                           />
                           <div className="flex flex-col gap-gutter-xs">
                             <div className="flex flex-wrap items-center gap-gutter-xs font-label text-label-sm text-light-secondary tabular-nums">
@@ -2218,10 +2237,17 @@ export function AdminPortalView({
                           <label htmlFor="mm-photo-count" className="font-label text-label-sm font-medium">تعداد تصاویر آلبوم</label>
                           <input
                             id="mm-photo-count"
-                            type="number"
-                            min={1}
+                            type="text"
+                            inputMode="numeric"
+                            dir="ltr"
                             value={photoDraft.photoCount}
-                            onChange={(e) => setPhotoDraft({ ...photoDraft, photoCount: Number(e.target.value) || 1 })}
+                            onChange={(e) => setPhotoDraft({ ...photoDraft, photoCount: sanitizeNumericInput(e.target.value) })}
+                            onBlur={() =>
+                              setPhotoDraft((prev) => ({
+                                ...prev,
+                                photoCount: String(clampIntegerInput(prev.photoCount, 1, 500, 1)),
+                              }))
+                            }
                             className="bg-light-surface border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-mono text-mono-sm"
                           />
                         </div>
@@ -2280,7 +2306,7 @@ export function AdminPortalView({
                         {overview.multimedia.photos.map((item) => (
                           <div key={item.id} className="p-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
                             <div className="flex items-center gap-gutter-sm">
-                              <img src={resolveAssetUrl(item.coverImg)} alt={item.alt} referrerPolicy="no-referrer" className="w-16 h-12 object-cover rounded border border-light-outline-variant shrink-0" />
+                              <FramedImage src={resolveAssetUrl(item.coverImg)} alt={item.alt} className="w-16 h-12 rounded border border-light-outline-variant shrink-0" />
                               <div>
                                 <div className="font-title text-title-md font-semibold">{item.title}</div>
                                 <div className="font-label text-label-sm text-light-on-surface-variant">{item.date} · {item.photographer}</div>
@@ -2296,7 +2322,7 @@ export function AdminPortalView({
                                     date: item.date,
                                     photographer: item.photographer,
                                     coverImg: item.coverImg,
-                                    photoCount: item.photoCount,
+                                    photoCount: String(item.photoCount),
                                     imageUrlsText: (item.frames ?? [])
                                       .map((f) => (f.caption && f.caption !== item.title ? `${f.img} | ${f.caption}` : f.img))
                                       .join('\n'),
@@ -2864,11 +2890,12 @@ export function AdminPortalView({
                         <label htmlFor="sec-block-mins" className="font-label text-label-sm font-medium">مدت قفل (دقیقه)</label>
                         <input
                           id="sec-block-mins"
-                          type="number"
-                          min={5}
-                          max={10080}
+                          type="text"
+                          inputMode="numeric"
+                          dir="ltr"
                           value={blockMinutesInput}
-                          onChange={(e) => setBlockMinutesInput(Number(e.target.value) || 60)}
+                          onChange={(e) => setBlockMinutesInput(sanitizeNumericInput(e.target.value))}
+                          onBlur={() => setBlockMinutesInput((prev) => String(clampIntegerInput(prev, 5, 10080, 60)))}
                           className="bg-light-surface border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-mono text-mono-sm"
                         />
                       </div>
@@ -3091,11 +3118,16 @@ export function AdminPortalView({
                           </label>
                           <input
                             id="set-max-fail"
-                            type="number"
-                            min={2}
-                            max={10}
-                            value={settingsDraft.maxFailedAttempts}
-                            onChange={(e) => setSettingsDraft({ ...settingsDraft, maxFailedAttempts: Number(e.target.value) || 3 })}
+                            type="text"
+                            inputMode="numeric"
+                            dir="ltr"
+                            value={maxFailedInput}
+                            onChange={(e) => setMaxFailedInput(sanitizeNumericInput(e.target.value))}
+                            onBlur={() => {
+                              const clamped = clampIntegerInput(maxFailedInput, 2, 10, 3);
+                              setMaxFailedInput(String(clamped));
+                              setSettingsDraft((prev) => (prev ? { ...prev, maxFailedAttempts: clamped } : prev));
+                            }}
                             className="bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-mono text-mono-sm"
                           />
                         </div>
@@ -3105,11 +3137,16 @@ export function AdminPortalView({
                           </label>
                           <input
                             id="set-ban-mins"
-                            type="number"
-                            min={5}
-                            max={1440}
-                            value={settingsDraft.ipBanMinutes}
-                            onChange={(e) => setSettingsDraft({ ...settingsDraft, ipBanMinutes: Number(e.target.value) || 30 })}
+                            type="text"
+                            inputMode="numeric"
+                            dir="ltr"
+                            value={ipBanInput}
+                            onChange={(e) => setIpBanInput(sanitizeNumericInput(e.target.value))}
+                            onBlur={() => {
+                              const clamped = clampIntegerInput(ipBanInput, 5, 1440, 30);
+                              setIpBanInput(String(clamped));
+                              setSettingsDraft((prev) => (prev ? { ...prev, ipBanMinutes: clamped } : prev));
+                            }}
                             className="bg-light-surface-container-lowest border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-mono text-mono-sm"
                           />
                         </div>
@@ -3162,20 +3199,20 @@ export function AdminPortalView({
 
                       <div className="flex flex-col gap-gutter-xs">
                         <label htmlFor="set-date" className="font-label text-label-sm font-medium">
-                          تاریخ نمایش‌داده‌شده در نوار بالا
+                          ساعت و تاریخ نوار بالا (خودکار به وقت ایران)
                         </label>
                         <input
                           id="set-date"
                           type="text"
-                          value={settingsDraft.currentDateJalali}
-                          onChange={(e) => setSettingsDraft({ ...settingsDraft, currentDateJalali: e.target.value })}
-                          className="bg-light-surface border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-body text-body-md"
+                          readOnly
+                          value={getIranClockSnapshot().jalaliLong}
+                          className="bg-light-surface-container-low border border-light-outline-variant rounded px-gutter-md py-gutter-xs font-body text-body-md text-light-on-surface-variant cursor-default"
                         />
                       </div>
 
                       <div className="flex flex-col gap-gutter-xs">
                         <label htmlFor="set-updated" className="font-label text-label-sm font-medium">
-                          تاریخ آخرین به‌روزرسانی پاورقی
+                          تاریخ آخرین به‌روزرسانی (ثبت خودکار هنگام ویرایش)
                         </label>
                         <input
                           id="set-updated"

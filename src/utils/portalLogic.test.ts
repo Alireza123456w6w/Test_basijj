@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   INITIAL_NEWS,
   buildHeroSlidesFromNews,
+  clampIntegerInput,
   filterNews,
   formatStatusLabel,
   generateRandomTrackingCode,
@@ -17,6 +18,7 @@ import {
   prevSlideIndex,
   redactPublicServiceRecord,
   sanitizeMediaFilename,
+  sanitizeNumericInput,
   toPersianDigits,
   validateAudioTrackInput,
   validateNewsInput,
@@ -311,6 +313,28 @@ describe('portalLogic pure helpers', () => {
     if (allEmpty.valid) {
       assert.equal(getActiveDomesticMessengers(allEmpty.sanitized).length, 0);
       assert.equal(getFooterMessengerInfo(allEmpty.sanitized), null);
+    }
+  });
+
+  it('sanitizes and clamps Persian and Latin numeric inputs safely including empty state', () => {
+    assert.equal(sanitizeNumericInput('۱۲a۳b۴'), '1234');
+    assert.equal(sanitizeNumericInput(''), '');
+    assert.equal(sanitizeNumericInput(undefined), '');
+    assert.equal(clampIntegerInput('', 1, 30, 3), 3);
+    assert.equal(clampIntegerInput('۹', 1, 30, 3), 9);
+    assert.equal(clampIntegerInput('۴۵', 5, 1440, 30), 45);
+    assert.equal(clampIntegerInput('999', 1, 30, 3), 30);
+
+    const newsWithPersianMinutes = validateNewsInput({
+      title: 'خبر آزمایشی مدت مطالعه فارسی',
+      category: 'cultural',
+      summary: 'خلاصه خبر آزمایشی برای بررسی خواندن اعداد فارسی در مدت زمان مطالعه.',
+      body: ['پاراگراف اول خبر آزمایشی جهت تست واحد.'],
+      readingMinutes: '۹' as unknown as number,
+    });
+    assert.equal(newsWithPersianMinutes.valid, true);
+    if (newsWithPersianMinutes.valid) {
+      assert.equal(newsWithPersianMinutes.sanitized.readingMinutes, 9);
     }
   });
 });

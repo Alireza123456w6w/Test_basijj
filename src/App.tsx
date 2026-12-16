@@ -21,6 +21,7 @@ import {
   ServiceRequestModal,
   VideoPlayerModal,
 } from './components/PortalModals';
+import { WallClockModal } from './components/WallClockModal';
 import {
   INITIAL_PORTAL_SETTINGS,
   PORTAL_IMAGES,
@@ -80,6 +81,7 @@ export default function App() {
   const [selectedVideo, setSelectedVideo] = useState<VideoReportItem | null>(null);
   const [selectedPublication, setSelectedPublication] = useState<PublicationItem | null>(null);
   const [channelsOpen, setChannelsOpen] = useState(false);
+  const [clockModalOpen, setClockModalOpen] = useState(false);
   const [activeServiceForm, setActiveServiceForm] = useState<ServiceType | null>(null);
   const [lastSubmitted, setLastSubmitted] = useState<ServiceRequestRecord | null>(null);
 
@@ -291,6 +293,7 @@ export default function App() {
         onSearchSubmit={handleSearchSubmit}
         onSelectMediaTab={setActiveMediaTab}
         onOpenChannels={() => setChannelsOpen(true)}
+        onOpenClock={() => setClockModalOpen(true)}
         onJumpToTracking={handleJumpToTracking}
         onOpenAdmin={() => setIsAdminOpen(true)}
       />
@@ -345,6 +348,7 @@ export default function App() {
         settings={settings}
         onSelectMediaTab={setActiveMediaTab}
         onOpenChannels={() => setChannelsOpen(true)}
+        onOpenClock={() => setClockModalOpen(true)}
         onOpenAdmin={() => setIsAdminOpen(true)}
       />
 
@@ -372,6 +376,9 @@ export default function App() {
       )}
       {channelsOpen && (
         <ChannelsModal settings={settings} onClose={() => setChannelsOpen(false)} />
+      )}
+      {clockModalOpen && (
+        <WallClockModal settings={settings} onClose={() => setClockModalOpen(false)} />
       )}
       {activeServiceForm && (
         <ServiceRequestModal

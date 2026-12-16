@@ -8,6 +8,7 @@ import {
   type NoticeItem,
 } from '../utils/portalLogic';
 import { resolveAssetUrl } from '../utils/runtimeConfig';
+import { FramedImage } from './FramedImage';
 
 interface HeroSectionProps {
   slides: HeroSlide[];
@@ -57,14 +58,13 @@ export function HeroSection({
       <div className="lg:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md overflow-hidden flex flex-col justify-between">
         <div className="relative w-full bg-light-primary flex flex-col sm:aspect-video">
           <div className="aspect-video sm:aspect-auto sm:h-full w-full overflow-hidden">
-            <img
+            <FramedImage
               src={resolveAssetUrl(slide.img)}
               alt={slide.alt}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
+              className="w-full h-full"
             />
           </div>
-          <div className="sm:absolute sm:inset-x-0 sm:bottom-0 bg-light-primary sm:bg-light-primary/95 text-light-on-primary p-gutter-md sm:p-gutter-lg border-t-2 border-gold-accent flex flex-col gap-gutter-xs">
+          <div className="sm:absolute sm:inset-x-0 sm:bottom-0 z-10 bg-light-primary sm:bg-light-primary/95 text-light-on-primary p-gutter-md sm:p-gutter-lg border-t-2 border-gold-accent flex flex-col gap-gutter-xs">
             <div className="flex items-center justify-between gap-gutter-md">
               <span className="inline-flex items-center px-gutter-sm py-0.5 bg-light-secondary text-light-on-secondary rounded-sm font-label text-label-sm font-medium">
                 {slide.tag}

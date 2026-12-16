@@ -20,6 +20,7 @@ import {
   type VideoReportItem,
 } from '../utils/portalLogic';
 import { resolveApiUrl, resolveAssetUrl } from '../utils/runtimeConfig';
+import { FramedImage } from './FramedImage';
 
 export type MediaTabKey = 'photos' | 'videos' | 'audio' | 'pubs';
 
@@ -224,11 +225,10 @@ export function MultimediaSection({
                   onClick={() => onOpenPhoto(photo)}
                   className="text-right bg-light-surface border border-light-outline-variant hover:border-light-primary rounded-md overflow-hidden flex flex-col transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
                 >
-                  <img
+                  <FramedImage
                     src={resolveAssetUrl(photo.coverImg)}
                     alt={photo.alt}
-                    referrerPolicy="no-referrer"
-                    className="aspect-[4/3] w-full object-cover border-b border-light-outline-variant"
+                    className="aspect-[4/3] w-full border-b border-light-outline-variant"
                   />
                   <div className="p-gutter-md flex flex-col gap-gutter-xs">
                     <span className="font-label text-label-sm font-medium text-light-secondary tabular-nums">
@@ -265,19 +265,18 @@ export function MultimediaSection({
                   onClick={() => onOpenVideo(video)}
                   className="text-right bg-light-surface border border-light-outline-variant hover:border-light-primary rounded-md overflow-hidden flex flex-col transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary"
                 >
-                  <div className="relative aspect-video w-full bg-light-primary overflow-hidden border-b border-light-outline-variant">
-                    <img
-                      src={resolveAssetUrl(video.thumbnail)}
-                      alt={video.alt}
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover opacity-85"
-                    />
-                    <div className="absolute inset-0 flex items-center justify-center">
+                  <FramedImage
+                    src={resolveAssetUrl(video.thumbnail)}
+                    alt={video.alt}
+                    imgClassName="opacity-85"
+                    className="aspect-video w-full border-b border-light-outline-variant"
+                  >
+                    <div className="absolute inset-0 z-10 flex items-center justify-center">
                       <span className="w-12 h-12 rounded-full bg-light-primary text-light-on-primary border-2 border-gold-accent flex items-center justify-center">
                         <Play className="w-5 h-5 fill-current" aria-hidden="true" />
                       </span>
                     </div>
-                  </div>
+                  </FramedImage>
                   <div className="p-gutter-md flex flex-col gap-gutter-xs">
                     <span className="font-label text-label-sm font-medium text-light-secondary tabular-nums">
                       {video.kindLabel} · {video.duration}
@@ -408,11 +407,10 @@ export function MultimediaSection({
                   className="bg-light-surface border border-light-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md"
                 >
                   <div className="flex gap-gutter-md">
-                    <img
+                    <FramedImage
                       src={resolveAssetUrl(pub.coverImg)}
                       alt={pub.alt}
-                      referrerPolicy="no-referrer"
-                      className="w-20 h-28 object-cover rounded-sm border border-light-outline-variant shrink-0"
+                      className="w-20 h-28 rounded-sm border border-light-outline-variant shrink-0"
                     />
                   <div className="flex flex-col gap-gutter-xs">
                     <span className="font-label text-label-sm font-medium text-light-primary tabular-nums">

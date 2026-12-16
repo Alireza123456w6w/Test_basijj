@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { Headset, Lock, Menu, Search, X } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Clock, Headset, Lock, Menu, Search, X } from 'lucide-react';
+import { getIranClockSnapshot } from '../utils/iranTime';
 import { PORTAL_IMAGES, getActiveDomesticMessengers, type PortalSettings } from '../utils/portalLogic';
 import { resolveAssetUrl } from '../utils/runtimeConfig';
 import type { MediaTabKey } from './MultimediaSection';
@@ -11,6 +12,7 @@ interface PortalHeaderProps {
   onSearchSubmit: (value: string) => void;
   onSelectMediaTab: (tab: MediaTabKey) => void;
   onOpenChannels: () => void;
+  onOpenClock: () => void;
   onJumpToTracking: () => void;
   onOpenAdmin: () => void;
 }
@@ -22,11 +24,20 @@ export function PortalHeader({
   onSearchSubmit,
   onSelectMediaTab,
   onOpenChannels,
+  onOpenClock,
   onJumpToTracking,
   onOpenAdmin,
 }: PortalHeaderProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<string>('top');
+  const [iranClock, setIranClock] = useState(() => getIranClockSnapshot());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setIranClock(getIranClockSnapshot());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   function handleFormSubmit(e: FormEvent) {
     e.preventDefault();
@@ -73,7 +84,21 @@ export function PortalHeader({
             <span className="text-light-on-primary/40" aria-hidden="true">
               |
             </span>
-            <span className="font-label text-label-sm tabular-nums">{settings.currentDateJalali}</span>
+            <button
+              type="button"
+              onClick={onOpenClock}
+              aria-label={`تقویم و ساعت دیواری رسمی ایران: ${iranClock.jalaliLong} ساعت ${iranClock.timeString24}`}
+              title="مشاهده ساعت دیواری و تاریخ دقیق هجری شمسی، قمری و میلادی"
+              className="inline-flex items-center gap-1.5 font-label text-label-sm tabular-nums hover:text-gold-accent transition-colors duration-150 cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-gold-accent"
+            >
+              <Clock className="w-3.5 h-3.5 text-gold-accent shrink-0" aria-hidden="true" />
+              <span>{iranClock.jalaliLong}</span>
+              <span className="text-light-on-primary/45" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-gold-accent font-medium">{iranClock.timeString24}</span>
+              <span className="hidden sm:inline text-light-on-primary/80">به وقت ایران</span>
+            </button>
             <span className="hidden md:inline text-light-on-primary/40" aria-hidden="true">
               |
             </span>

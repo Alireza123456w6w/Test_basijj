@@ -103,7 +103,9 @@ async function main() {
             {
               type: 'plain_text',
               name: 'ALLOWED_ORIGIN',
-              text: 'https://alireza123456w6w.github.io,http://localhost:3000',
+              text:
+                process.env.ALLOWED_ORIGIN ||
+                'https://alireza123456w6w.github.io,https://*.vercel.app,http://localhost:3000',
             },
           ],
         }),

@@ -1,3 +1,206 @@
+// src/utils/iranTime.ts
+var IRAN_TIMEZONE = "Asia/Tehran";
+var LEGACY_PLACEHOLDER_DATE_JALALI = "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4";
+var PERSIAN_DIGITS = ["\u06F0", "\u06F1", "\u06F2", "\u06F3", "\u06F4", "\u06F5", "\u06F6", "\u06F7", "\u06F8", "\u06F9"];
+function toIranPersianDigits(input) {
+  return String(input).replace(/\d/g, (d) => PERSIAN_DIGITS[Number(d)] ?? d);
+}
+var WEEKDAY_EN_TO_FA = {
+  Sun: "\u06CC\u06A9\u0634\u0646\u0628\u0647",
+  Mon: "\u062F\u0648\u0634\u0646\u0628\u0647",
+  Tue: "\u0633\u0647\u200C\u0634\u0646\u0628\u0647",
+  Wed: "\u0686\u0647\u0627\u0631\u0634\u0646\u0628\u0647",
+  Thu: "\u067E\u0646\u062C\u200C\u0634\u0646\u0628\u0647",
+  Fri: "\u062C\u0645\u0639\u0647",
+  Sat: "\u0634\u0646\u0628\u0647"
+};
+var JALALI_MONTH_NAMES = [
+  "\u0641\u0631\u0648\u0631\u062F\u06CC\u0646",
+  "\u0627\u0631\u062F\u06CC\u0628\u0647\u0634\u062A",
+  "\u062E\u0631\u062F\u0627\u062F",
+  "\u062A\u06CC\u0631",
+  "\u0645\u0631\u062F\u0627\u062F",
+  "\u0634\u0647\u0631\u06CC\u0648\u0631",
+  "\u0645\u0647\u0631",
+  "\u0622\u0628\u0627\u0646",
+  "\u0622\u0630\u0631",
+  "\u062F\u06CC",
+  "\u0628\u0647\u0645\u0646",
+  "\u0627\u0633\u0641\u0646\u062F"
+];
+var HIJRI_MONTH_NAMES = [
+  "\u0645\u062D\u0631\u0645",
+  "\u0635\u0641\u0631",
+  "\u0631\u0628\u06CC\u0639\u200C\u0627\u0644\u0627\u0648\u0644",
+  "\u0631\u0628\u06CC\u0639\u200C\u0627\u0644\u062B\u0627\u0646\u06CC",
+  "\u062C\u0645\u0627\u062F\u06CC\u200C\u0627\u0644\u0627\u0648\u0644",
+  "\u062C\u0645\u0627\u062F\u06CC\u200C\u0627\u0644\u062B\u0627\u0646\u06CC",
+  "\u0631\u062C\u0628",
+  "\u0634\u0639\u0628\u0627\u0646",
+  "\u0631\u0645\u0636\u0627\u0646",
+  "\u0634\u0648\u0627\u0644",
+  "\u0630\u06CC\u200C\u0642\u0639\u062F\u0647",
+  "\u0630\u06CC\u200C\u062D\u062C\u0647"
+];
+var GREGORIAN_MONTH_NAMES_FA = [
+  "\u0698\u0627\u0646\u0648\u06CC\u0647",
+  "\u0641\u0648\u0631\u06CC\u0647",
+  "\u0645\u0627\u0631\u0633",
+  "\u0622\u0648\u0631\u06CC\u0644",
+  "\u0645\u0647",
+  "\u0698\u0648\u0626\u0646",
+  "\u0698\u0648\u0626\u06CC\u0647",
+  "\u0627\u0648\u062A",
+  "\u0633\u067E\u062A\u0627\u0645\u0628\u0631",
+  "\u0627\u06A9\u062A\u0628\u0631",
+  "\u0646\u0648\u0627\u0645\u0628\u0631",
+  "\u062F\u0633\u0627\u0645\u0628\u0631"
+];
+function pad2(n) {
+  return String(Math.max(0, Math.floor(n))).padStart(2, "0");
+}
+function getPartMap(date, locale, options) {
+  const formatter = new Intl.DateTimeFormat(locale, {
+    timeZone: IRAN_TIMEZONE,
+    ...options
+  });
+  const map = {};
+  for (const part of formatter.formatToParts(date)) {
+    if (part.type !== "literal") {
+      map[part.type] = part.value;
+    }
+  }
+  return map;
+}
+function normalizeHour(raw) {
+  const num = Number(raw ?? "0");
+  if (!Number.isFinite(num)) return 0;
+  return num === 24 ? 0 : Math.max(0, Math.min(23, num));
+}
+function getSeasonName(jalaliMonth) {
+  if (jalaliMonth >= 1 && jalaliMonth <= 3) return "\u0628\u0647\u0627\u0631";
+  if (jalaliMonth >= 4 && jalaliMonth <= 6) return "\u062A\u0627\u0628\u0633\u062A\u0627\u0646";
+  if (jalaliMonth >= 7 && jalaliMonth <= 9) return "\u067E\u0627\u06CC\u06CC\u0632";
+  return "\u0632\u0645\u0633\u062A\u0627\u0646";
+}
+function getPeriodLabel(hours24) {
+  if (hours24 < 5) return "\u0628\u0627\u0645\u062F\u0627\u062F";
+  if (hours24 < 12) return "\u0635\u0628\u062D";
+  if (hours24 < 14) return "\u0638\u0647\u0631";
+  if (hours24 < 18) return "\u0639\u0635\u0631";
+  if (hours24 < 20) return "\u063A\u0631\u0648\u0628";
+  return "\u0634\u0628";
+}
+function getIranClockSnapshot(dateInput = /* @__PURE__ */ new Date()) {
+  const parsedDate = dateInput instanceof Date ? dateInput : new Date(dateInput);
+  const date = Number.isNaN(parsedDate.getTime()) ? /* @__PURE__ */ new Date() : parsedDate;
+  const persianParts = getPartMap(date, "en-US-u-ca-persian", {
+    weekday: "short",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23"
+  });
+  const hijriParts = getPartMap(date, "en-US-u-ca-islamic-umalqura", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric"
+  });
+  const gregParts = getPartMap(date, "en-US", {
+    year: "numeric",
+    month: "numeric",
+    day: "numeric"
+  });
+  const weekdayName = WEEKDAY_EN_TO_FA[persianParts.weekday ?? ""] ?? "\u0686\u0647\u0627\u0631\u0634\u0646\u0628\u0647";
+  const jalaliYear = Number(persianParts.year) || 1405;
+  const jalaliMonth = Math.max(1, Math.min(12, Number(persianParts.month) || 1));
+  const jalaliDay = Math.max(1, Math.min(31, Number(persianParts.day) || 1));
+  const jalaliMonthName = JALALI_MONTH_NAMES[jalaliMonth - 1] ?? "\u0622\u0630\u0631";
+  const hijriYear = Number(hijriParts.year) || 1448;
+  const hijriMonth = Math.max(1, Math.min(12, Number(hijriParts.month) || 1));
+  const hijriDay = Math.max(1, Math.min(30, Number(hijriParts.day) || 1));
+  const hijriMonthName = HIJRI_MONTH_NAMES[hijriMonth - 1] ?? "\u0631\u062C\u0628";
+  const gregorianYear = Number(gregParts.year) || date.getUTCFullYear();
+  const gregorianMonth = Math.max(1, Math.min(12, Number(gregParts.month) || 1));
+  const gregorianDay = Math.max(1, Math.min(31, Number(gregParts.day) || 1));
+  const gregMonthName = GREGORIAN_MONTH_NAMES_FA[gregorianMonth - 1] ?? "";
+  const hours24 = normalizeHour(persianParts.hour);
+  const minutes = Math.max(0, Math.min(59, Number(persianParts.minute) || 0));
+  const seconds = Math.max(0, Math.min(59, Number(persianParts.second) || 0));
+  const hours12 = hours24 % 12 === 0 ? 12 : hours24 % 12;
+  const jalaliNumeric = toIranPersianDigits(`${jalaliYear}/${pad2(jalaliMonth)}/${pad2(jalaliDay)}`);
+  const jalaliLong = `${weekdayName} ${toIranPersianDigits(jalaliDay)} ${jalaliMonthName} ${toIranPersianDigits(jalaliYear)}`;
+  const hijriLong = `${toIranPersianDigits(hijriDay)} ${hijriMonthName} ${toIranPersianDigits(hijriYear)} \u0647\u200D.\u0642`;
+  const gregorianNumeric = `${gregorianYear}/${pad2(gregorianMonth)}/${pad2(gregorianDay)}`;
+  const gregorianLong = `${toIranPersianDigits(gregorianDay)} ${gregMonthName} ${toIranPersianDigits(gregorianYear)}`;
+  const timeString24 = toIranPersianDigits(`${pad2(hours24)}:${pad2(minutes)}:${pad2(seconds)}`);
+  const timeShort24 = toIranPersianDigits(`${pad2(hours24)}:${pad2(minutes)}`);
+  const secondHandDeg = seconds * 6;
+  const minuteHandDeg = minutes * 6 + seconds * 0.1;
+  const hourHandDeg = hours24 % 12 * 30 + minutes * 0.5 + seconds * (0.5 / 60);
+  return {
+    iso: date.toISOString(),
+    weekdayName,
+    jalaliYear,
+    jalaliMonth,
+    jalaliDay,
+    jalaliMonthName,
+    jalaliNumeric,
+    jalaliLong,
+    seasonName: getSeasonName(jalaliMonth),
+    hijriYear,
+    hijriMonth,
+    hijriDay,
+    hijriMonthName,
+    hijriLong,
+    gregorianYear,
+    gregorianMonth,
+    gregorianDay,
+    gregorianNumeric,
+    gregorianLong,
+    hours24,
+    minutes,
+    seconds,
+    hours12,
+    timeString24,
+    timeShort24,
+    periodLabel: getPeriodLabel(hours24),
+    secondHandDeg,
+    minuteHandDeg,
+    hourHandDeg
+  };
+}
+var MIN_VALID_PORTAL_MS = Date.UTC(2020, 0, 1);
+function isValidIsoTimestamp(value) {
+  if (typeof value !== "string" || !value.trim()) return false;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) && ms >= MIN_VALID_PORTAL_MS;
+}
+function resolveEffectiveUpdateInfo(options) {
+  const validAuditIso = (options.auditTimestampsIso ?? []).find((t) => isValidIsoTimestamp(t));
+  const fallbackIso = isValidIsoTimestamp(options.fallbackIso) ? options.fallbackIso : (/* @__PURE__ */ new Date()).toISOString();
+  const resolvedIso = isValidIsoTimestamp(options.updatedAtIso) ? options.updatedAtIso : validAuditIso ?? fallbackIso;
+  const snap = getIranClockSnapshot(resolvedIso);
+  const rawDate = typeof options.updatedDateJalali === "string" ? options.updatedDateJalali.trim() : "";
+  const isLegacyOrEpochDate = !rawDate || rawDate === LEGACY_PLACEHOLDER_DATE_JALALI || rawDate.startsWith("\u06F1\u06F3\u06F4\u06F8/");
+  const resolvedDate = !isLegacyOrEpochDate ? rawDate : snap.jalaliNumeric;
+  return {
+    updatedAtIso: resolvedIso,
+    updatedDateJalali: resolvedDate
+  };
+}
+function stampNowUpdateMetadata(now = /* @__PURE__ */ new Date()) {
+  const snap = getIranClockSnapshot(now);
+  return {
+    updatedAtIso: snap.iso,
+    updatedDateJalali: snap.jalaliNumeric,
+    currentDateJalali: snap.jalaliLong
+  };
+}
+
 // src/utils/portalLogic.ts
 var SERVICE_METADATA = {
   membership: {
@@ -61,6 +264,17 @@ function normalizeDigits(input) {
     "\u0669": "9"
   };
   return input.replace(/[۰-۹٠-٩]/g, (ch) => persianMap[ch] ?? ch);
+}
+function sanitizeNumericInput(raw) {
+  if (raw === null || raw === void 0) return "";
+  return normalizeDigits(String(raw)).replace(/[^\d]/g, "");
+}
+function clampIntegerInput(raw, min, max, fallback) {
+  const digits = sanitizeNumericInput(raw);
+  if (!digits) return fallback;
+  const parsed = Number(digits);
+  if (!Number.isFinite(parsed)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(parsed)));
 }
 function normalizePersianText(input) {
   return normalizeDigits(input).replace(/ي/g, "\u06CC").replace(/ك/g, "\u06A9").replace(/\u200c/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
@@ -210,12 +424,12 @@ function validateNewsInput(input) {
     errors.body = "\u0645\u062A\u0646 \u06A9\u0627\u0645\u0644 \u062E\u0628\u0631 \u0628\u0627\u06CC\u062F \u062D\u062F\u0627\u0642\u0644 \u06CC\u06A9 \u067E\u0627\u0631\u0627\u06AF\u0631\u0627\u0641 \u062F\u0627\u0634\u062A\u0647 \u0628\u0627\u0634\u062F.";
   }
   const author = (input.author ?? "").trim() || "\u0631\u0648\u0627\u0628\u0637 \u0639\u0645\u0648\u0645\u06CC \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628";
-  const date = (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4";
+  const date = (input.date ?? "").trim() || getIranClockSnapshot().jalaliNumeric;
   const img = (input.img ?? "").trim() || PORTAL_IMAGES.heroCommemoration;
   if (!isSafeAssetOrHttpUrl(img)) {
     errors.img = "\u0646\u0634\u0627\u0646\u06CC \u062A\u0635\u0648\u06CC\u0631 \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A (\u062A\u0646\u0647\u0627 \u0645\u0633\u06CC\u0631\u0647\u0627\u06CC \u062F\u0627\u062E\u0644\u06CC \u06CC\u0627 http/https \u0645\u062C\u0627\u0632 \u0627\u0633\u062A).";
   }
-  const readingMinutes = Math.min(30, Math.max(1, Math.round(Number(input.readingMinutes) || 3)));
+  const readingMinutes = clampIntegerInput(input.readingMinutes, 1, 30, 3);
   const alt = (input.alt ?? "").trim() || title;
   const caption = (input.caption ?? "").trim() || title;
   const customLabel = (input.categoryLabel ?? "").trim();
@@ -263,7 +477,7 @@ function validateNoticeInput(input) {
   }
   const location = (input.location ?? "").trim() || "\u067E\u0627\u06CC\u06AF\u0627\u0647 \u0645\u0642\u0627\u0648\u0645\u062A \u0628\u0633\u06CC\u062C \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628 \u06A9\u0646\u06AF\u0627\u0648\u0631";
   const schedule = (input.schedule ?? "").trim() || "\u0637\u0628\u0642 \u0628\u0631\u0646\u0627\u0645\u0647 \u0647\u0641\u062A\u06AF\u06CC \u067E\u0627\u06CC\u06AF\u0627\u0647";
-  const date = (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4";
+  const date = (input.date ?? "").trim() || getIranClockSnapshot().jalaliNumeric;
   let actionServiceType;
   if (input.actionServiceType && input.actionServiceType in SERVICE_METADATA) {
     actionServiceType = input.actionServiceType;
@@ -318,8 +532,8 @@ function validatePortalSettings(input, fallback = INITIAL_PORTAL_SETTINGS) {
     return { valid: false, errors };
   }
   const featuredNewsIds = Array.isArray(input.featuredNewsIds) ? input.featuredNewsIds.map((id) => String(id).trim()).filter(Boolean).slice(0, 5) : fallback.featuredNewsIds;
-  const maxFailedAttempts = Math.max(2, Math.min(10, Math.round(Number(input.maxFailedAttempts ?? fallback.maxFailedAttempts) || 3)));
-  const ipBanMinutes = Math.max(5, Math.min(1440, Math.round(Number(input.ipBanMinutes ?? fallback.ipBanMinutes) || 30)));
+  const maxFailedAttempts = clampIntegerInput(input.maxFailedAttempts, 2, 10, fallback.maxFailedAttempts);
+  const ipBanMinutes = clampIntegerInput(input.ipBanMinutes, 5, 1440, fallback.ipBanMinutes);
   const trimHandle = (incoming, prev) => incoming !== void 0 ? String(incoming).trim().slice(0, 120) : prev;
   const nextEitaaHandle = trimHandle(input.eitaaHandle, fallback.eitaaHandle);
   const nextEitaaDisplay = input.eitaaDisplay !== void 0 ? String(input.eitaaDisplay).trim().slice(0, 120) : nextEitaaHandle === fallback.eitaaHandle ? fallback.eitaaDisplay : nextEitaaHandle;
@@ -345,6 +559,7 @@ function validatePortalSettings(input, fallback = INITIAL_PORTAL_SETTINGS) {
       virastyHandle: trimHandle(input.virastyHandle, fallback.virastyHandle),
       aparatHandle: trimHandle(input.aparatHandle, fallback.aparatHandle),
       updatedDateJalali: (input.updatedDateJalali ?? fallback.updatedDateJalali).trim() || fallback.updatedDateJalali,
+      updatedAtIso: isValidIsoTimestamp(input.updatedAtIso) ? input.updatedAtIso : fallback.updatedAtIso,
       featuredNewsIds,
       maintenanceMode: Boolean(input.maintenanceMode),
       maintenanceTitle,
@@ -378,8 +593,8 @@ function validatePhotoGalleryInput(input) {
     valid: true,
     sanitized: {
       id: (input.id ?? "").trim() || `photo-${Date.now()}`,
-      date: (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
-      photoCount: Math.max(frames.length, Number(input.photoCount) || frames.length),
+      date: (input.date ?? "").trim() || getIranClockSnapshot().jalaliNumeric,
+      photoCount: Math.max(frames.length, clampIntegerInput(input.photoCount, 1, 500, frames.length)),
       title,
       photographer: (input.photographer ?? "").trim() || "\u0648\u0627\u062D\u062F \u0631\u0633\u0627\u0646\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u06A9\u0646\u06AF\u0627\u0648\u0631",
       coverImg,
@@ -460,7 +675,7 @@ function validateVideoReportInput(input) {
       id: (input.id ?? "").trim() || `video-${Date.now()}`,
       kindLabel: (input.kindLabel ?? "").trim() || "\u06AF\u0632\u0627\u0631\u0634 \u062E\u0628\u0631\u06CC",
       duration: (input.duration ?? "").trim() || "\u06F0\u06F5:\u06F0\u06F0",
-      date: (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
+      date: (input.date ?? "").trim() || getIranClockSnapshot().jalaliNumeric,
       title,
       summary,
       thumbnail,
@@ -483,11 +698,11 @@ function validateAudioTrackInput(input) {
       icon: input.icon === "mic" ? "mic" : "headphones",
       title,
       duration: (input.duration ?? "").trim() || "\u06F0\u06F5:\u06F0\u06F0",
-      durationSeconds: Math.max(30, Math.min(7200, Math.round(Number(input.durationSeconds) || 300))),
-      date: (input.date ?? "").trim() || "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
+      durationSeconds: clampIntegerInput(input.durationSeconds, 30, 7200, 300),
+      date: (input.date ?? "").trim() || getIranClockSnapshot().jalaliNumeric,
       speaker: (input.speaker ?? "").trim() || "\u0648\u0627\u062D\u062F \u0641\u0631\u0647\u0646\u06AF\u06CC \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628",
       description: (input.description ?? "").trim() || title,
-      baseFreqHz: Number(input.baseFreqHz) || 260
+      baseFreqHz: clampIntegerInput(input.baseFreqHz, 80, 1200, 260)
     }
   };
 }
@@ -509,8 +724,8 @@ function validatePublicationInput(input) {
       issueLabel: (input.issueLabel ?? "").trim() || "\u0634\u0645\u0627\u0631\u0647 \u0648\u06CC\u0698\u0647 \u06F1\u06F4\u06F0\u06F5",
       title,
       subtitle: (input.subtitle ?? "").trim() || "\u0648\u06CC\u0698\u0647\u200C\u0646\u0627\u0645\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0645\u0642\u0627\u0648\u0645\u062A \u0628\u0633\u06CC\u062C \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628",
-      pages: Math.max(1, Math.min(500, Math.round(Number(input.pages) || 12))),
-      fileSizeKb: Math.max(10, Math.min(5e4, Math.round(Number(input.fileSizeKb) || 350))),
+      pages: clampIntegerInput(input.pages, 1, 500, 12),
+      fileSizeKb: clampIntegerInput(input.fileSizeKb, 10, 5e4, 350),
       coverImg,
       alt: (input.alt ?? "").trim() || title,
       highlights: rawHighlights.length > 0 ? rawHighlights : [title],
@@ -925,9 +1140,10 @@ var SEED_SERVICE_REQUESTS = [
     unitNote: "\u067E\u0631\u0648\u0646\u062F\u0647 \u062F\u0631 \u062D\u0627\u0644 \u062A\u0637\u0628\u06CC\u0642 \u0645\u062F\u0627\u0631\u06A9 \u062A\u0648\u0633\u0637 \u0648\u0627\u062D\u062F \u0646\u06CC\u0631\u0648\u06CC \u0627\u0646\u0633\u0627\u0646\u06CC \u067E\u0627\u06CC\u06AF\u0627\u0647 \u0627\u0633\u062A."
   }
 ];
+var HAS_REAL_MODULE_CLOCK = Date.now() >= Date.UTC(2020, 0, 1);
 var INITIAL_PORTAL_SETTINGS = {
   bismillahText: "\u0628\u0633\u0645 \u0627\u0644\u0644\u0647 \u0627\u0644\u0631\u062D\u0645\u0646 \u0627\u0644\u0631\u062D\u06CC\u0645",
-  currentDateJalali: "\u062F\u0648\u0634\u0646\u0628\u0647 \u06F2\u06F4 \u0622\u0630\u0631 \u06F1\u06F4\u06F0\u06F5",
+  currentDateJalali: HAS_REAL_MODULE_CLOCK ? getIranClockSnapshot().jalaliLong : "",
   districtName: "\u0646\u0627\u062D\u06CC\u0647 \u0645\u0642\u0627\u0648\u0645\u062A \u0628\u0633\u06CC\u062C \u0634\u0647\u0631\u0633\u062A\u0627\u0646 \u06A9\u0646\u06AF\u0627\u0648\u0631",
   siteTitle: "\u067E\u0627\u06CC\u06AF\u0627\u0647 \u0645\u0642\u0627\u0648\u0645\u062A \u0628\u0633\u06CC\u062C \u0634\u0647\u06CC\u062F \u062F\u0633\u062A\u063A\u06CC\u0628 \u06A9\u0646\u06AF\u0627\u0648\u0631",
   siteSubtitle: "\u062F\u0631\u06AF\u0627\u0647 \u0631\u0633\u0645\u06CC \u0627\u0637\u0644\u0627\u0639\u200C\u0631\u0633\u0627\u0646\u06CC\u060C \u0641\u0639\u0627\u0644\u06CC\u062A\u200C\u0647\u0627\u06CC \u0641\u0631\u0647\u0646\u06AF\u06CC\u060C \u062C\u0647\u0627\u062F\u06CC \u0648 \u0645\u06CC\u0632 \u062E\u062F\u0645\u0627\u062A \u0627\u0644\u06A9\u062A\u0631\u0648\u0646\u06CC\u06A9 \u0645\u062D\u0644\u0647",
@@ -944,7 +1160,7 @@ var INITIAL_PORTAL_SETTINGS = {
   shadHandle: "",
   virastyHandle: "@basij_kangavar",
   aparatHandle: "aparat.com/dastgheib_kangavar",
-  updatedDateJalali: "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
+  updatedDateJalali: HAS_REAL_MODULE_CLOCK ? getIranClockSnapshot().jalaliNumeric : "",
   featuredNewsIds: ["news-0", "news-1", "news-2"],
   maintenanceMode: false,
   maintenanceTitle: "\u062F\u0631\u06AF\u0627\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647 \u062F\u0631 \u062D\u0627\u0644 \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0648 \u0627\u0631\u062A\u0642\u0627\u06CC \u0641\u0646\u06CC \u0627\u0633\u062A",
@@ -1526,6 +1742,52 @@ ${xrefOffset}
   return new TextEncoder().encode(pdf);
 }
 
+// src/utils/corsLogic.ts
+var DEFAULT_ALLOWED_ORIGINS = [
+  "https://alireza123456w6w.github.io",
+  "https://*.vercel.app",
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173"
+];
+function normalizeOrigin(value) {
+  return value.trim().replace(/\/+$/, "").toLowerCase();
+}
+function parseAllowedOriginPatterns(configured = "") {
+  const fromEnv = configured.split(",").map((item) => normalizeOrigin(item)).filter((item) => Boolean(item) && item !== "*");
+  return Array.from(/* @__PURE__ */ new Set([...fromEnv, ...DEFAULT_ALLOWED_ORIGINS.map(normalizeOrigin)]));
+}
+function matchesOriginPattern(origin, pattern) {
+  const cleanOrigin = normalizeOrigin(origin);
+  const cleanPattern = normalizeOrigin(pattern);
+  if (!cleanOrigin || !cleanPattern) return false;
+  if (cleanPattern === cleanOrigin) return true;
+  const wildcardMatch = cleanPattern.match(/^(https?):\/\/\*\.([a-z0-9.-]+)$/);
+  if (!wildcardMatch) return false;
+  const [, scheme, suffix] = wildcardMatch;
+  let parsed;
+  try {
+    parsed = new URL(cleanOrigin);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== `${scheme}:` || parsed.port) {
+    return false;
+  }
+  const host = parsed.hostname.toLowerCase();
+  return host.length > suffix.length + 1 && host.endsWith(`.${suffix}`);
+}
+function isAllowedPortalOrigin(origin, configured = "", requestOrigin = "") {
+  const cleanOrigin = normalizeOrigin(origin);
+  if (!cleanOrigin) return true;
+  if (requestOrigin && cleanOrigin === normalizeOrigin(requestOrigin)) {
+    return true;
+  }
+  const patterns = parseAllowedOriginPatterns(configured);
+  return patterns.some((pattern) => matchesOriginPattern(cleanOrigin, pattern));
+}
+
 // worker/index.ts
 var memoryRequests = new Map(
   SEED_SERVICE_REQUESTS.map((item) => [item.trackingCode.toUpperCase(), item])
@@ -1555,15 +1817,16 @@ var memoryAuth = {
 };
 var ephemeralSigningSecret = "";
 function publicCorsHeaders(request, env) {
-  const origin = request.headers.get("Origin")?.trim().replace(/\/+$/, "") ?? "";
-  const allowlist = getAllowedAdminOrigins(env);
-  const configured = (env.ALLOWED_ORIGIN || "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter(Boolean);
+  const rawOrigin = request.headers.get("Origin")?.trim() ?? "";
+  const cleanOrigin = normalizeOrigin(rawOrigin);
+  const configured = (env.ALLOWED_ORIGIN || "").split(",").map((o) => o.trim()).filter(Boolean);
   let allowOrigin = "*";
   if (configured.length > 0 && !configured.includes("*")) {
-    if (origin && allowlist.includes(origin)) {
-      allowOrigin = origin;
+    const reqOrigin = new URL(request.url).origin;
+    if (cleanOrigin && isAllowedPortalOrigin(cleanOrigin, env.ALLOWED_ORIGIN || "", reqOrigin)) {
+      allowOrigin = rawOrigin.replace(/\/+$/, "");
     } else {
-      allowOrigin = allowlist[0] || "*";
+      allowOrigin = "https://alireza123456w6w.github.io";
     }
   }
   return {
@@ -1573,30 +1836,24 @@ function publicCorsHeaders(request, env) {
     Vary: "Origin"
   };
 }
-function getAllowedAdminOrigins(env) {
-  const configured = (env.ALLOWED_ORIGIN || "").split(",").map((o) => o.trim().replace(/\/+$/, "")).filter((o) => o && o !== "*");
-  const defaults = ["https://alireza123456w6w.github.io", "http://localhost:3000", "http://127.0.0.1:3000"];
-  return Array.from(/* @__PURE__ */ new Set([...configured, ...defaults]));
-}
 function adminCorsHeaders(request, env) {
-  const origin = request.headers.get("Origin")?.trim().replace(/\/+$/, "") ?? "";
-  const allowlist = getAllowedAdminOrigins(env);
+  const rawOrigin = request.headers.get("Origin")?.trim() ?? "";
+  const reqOrigin = new URL(request.url).origin;
   const headers = {
     "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
     Vary: "Origin"
   };
-  if (origin && allowlist.includes(origin)) {
-    headers["Access-Control-Allow-Origin"] = origin;
+  if (rawOrigin && isAllowedPortalOrigin(rawOrigin, env.ALLOWED_ORIGIN || "", reqOrigin)) {
+    headers["Access-Control-Allow-Origin"] = rawOrigin.replace(/\/+$/, "");
   }
   return headers;
 }
 function isOriginAllowedForAdmin(request, env) {
-  const origin = request.headers.get("Origin")?.trim().replace(/\/+$/, "");
+  const origin = request.headers.get("Origin")?.trim() ?? "";
   if (!origin) return true;
-  const reqOrigin = new URL(request.url).origin.replace(/\/+$/, "");
-  if (origin === reqOrigin) return true;
-  return getAllowedAdminOrigins(env).includes(origin);
+  const reqOrigin = new URL(request.url).origin;
+  return isAllowedPortalOrigin(origin, env.ALLOWED_ORIGIN || "", reqOrigin);
 }
 function jsonResponse(data, status = 200, headersMap = {}, cacheSeconds = 0) {
   const headers = {
@@ -1779,6 +2036,34 @@ async function saveSettings(env, settings) {
   memorySettings = settings;
   await setKvValue(env, "portal_settings", settings);
 }
+async function touchPortalContentTimestamp(env) {
+  const current = await getSettings(env);
+  const stamped = stampNowUpdateMetadata();
+  const next = {
+    ...current,
+    currentDateJalali: stamped.currentDateJalali,
+    updatedDateJalali: stamped.updatedDateJalali,
+    updatedAtIso: stamped.updatedAtIso
+  };
+  await saveSettings(env, next);
+  return next;
+}
+async function buildPublicSettingsForWorker(env, settings, auditLogs) {
+  const baseSettings = settings ?? await getSettings(env);
+  const logs = auditLogs ?? await listAuditLogs(env);
+  const eff = resolveEffectiveUpdateInfo({
+    updatedAtIso: baseSettings.updatedAtIso,
+    updatedDateJalali: baseSettings.updatedDateJalali,
+    auditTimestampsIso: logs.map((a) => a.timestampIso),
+    fallbackIso: (/* @__PURE__ */ new Date()).toISOString()
+  });
+  return {
+    ...baseSettings,
+    currentDateJalali: getIranClockSnapshot().jalaliLong,
+    updatedAtIso: eff.updatedAtIso,
+    updatedDateJalali: eff.updatedDateJalali
+  };
+}
 async function getNewsList(env) {
   const flags = await getVisibilityFlags(env);
   let items = memoryNews;
@@ -1901,19 +2186,20 @@ async function ensureNoticesSeededInDb(env) {
   }
 }
 async function saveServiceRequest(env, input) {
-  let trackingCode = generateRandomTrackingCode("1405");
+  const snap = getIranClockSnapshot();
+  let trackingCode = generateRandomTrackingCode(String(snap.jalaliYear));
   for (let i = 0; i < 5; i++) {
     const existing = await findServiceRequest(env, trackingCode);
     if (!existing) break;
-    trackingCode = generateRandomTrackingCode("1405");
+    trackingCode = generateRandomTrackingCode(String(snap.jalaliYear));
   }
   const meta = SERVICE_METADATA[input.serviceType];
   const record = {
     ...input,
     trackingCode,
     status: "pending",
-    submittedAtJalali: "\u06F1\u06F4\u06F0\u06F5/\u06F0\u06F9/\u06F2\u06F4",
-    createdAtIso: (/* @__PURE__ */ new Date()).toISOString(),
+    submittedAtJalali: snap.jalaliNumeric,
+    createdAtIso: snap.iso,
     unitNote: meta.unitNote
   };
   memoryRequests.set(record.trackingCode.toUpperCase(), record);
@@ -2197,22 +2483,24 @@ var index_default = {
           0
         );
       }
-      const [news, notices, settings, multimedia] = await Promise.all([
+      const [news, notices, settings, multimedia, auditLogs] = await Promise.all([
         getNewsList(env),
         getNoticesList(env),
         getSettings(env),
-        getMultimedia(env)
+        getMultimedia(env),
+        listAuditLogs(env)
       ]);
+      const publicSettings = await buildPublicSettingsForWorker(env, settings, auditLogs);
       const visibleNews = news.filter((n) => !n.hidden).sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
       const visibleNotices = notices.filter((n) => !n.hidden);
-      const slides = buildHeroSlidesFromNews(visibleNews, settings.featuredNewsIds);
+      const slides = buildHeroSlidesFromNews(visibleNews, publicSettings.featuredNewsIds);
       return jsonResponse(
         {
           dbConnected: true,
           slides,
           notices: visibleNotices,
           news: visibleNews,
-          settings,
+          settings: publicSettings,
           multimedia
         },
         200,
@@ -2588,12 +2876,13 @@ var index_default = {
         listAuditLogs(env),
         loadAuthState(env)
       ]);
+      const publicSettings = await buildPublicSettingsForWorker(env, settings, auditLogs);
       return jsonResponse(
         {
           news,
           notices,
           multimedia,
-          settings,
+          settings: publicSettings,
           requests,
           media,
           auditLogs,
@@ -2692,13 +2981,20 @@ var index_default = {
       if (!check.valid) {
         return jsonResponse({ error: "\u0645\u0642\u0627\u062F\u06CC\u0631 \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A.", errors: check.errors }, 400, admHeaders);
       }
-      await saveSettings(env, check.sanitized);
+      const stamped = stampNowUpdateMetadata();
+      const updatedSettings = {
+        ...check.sanitized,
+        currentDateJalali: stamped.currentDateJalali,
+        updatedDateJalali: stamped.updatedDateJalali,
+        updatedAtIso: stamped.updatedAtIso
+      };
+      await saveSettings(env, updatedSettings);
       await appendAuditLog(
         env,
-        check.sanitized.maintenanceMode ? "\u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC" : "\u067E\u0627\u06CC\u0627\u0646 \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC",
-        check.sanitized.maintenanceTitle
+        updatedSettings.maintenanceMode ? "\u0641\u0639\u0627\u0644\u200C\u0633\u0627\u0632\u06CC \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC" : "\u067E\u0627\u06CC\u0627\u0646 \u062D\u0627\u0644\u062A \u0628\u0631\u0648\u0632\u0631\u0633\u0627\u0646\u06CC",
+        updatedSettings.maintenanceTitle
       );
-      return jsonResponse({ settings: check.sanitized }, 200, admHeaders);
+      return jsonResponse({ settings: updatedSettings }, 200, admHeaders);
     }
     if (request.method === "POST" && path.startsWith("/api/admin/multimedia/")) {
       const auth = await requireAdmin(request, env);
@@ -2718,6 +3014,7 @@ var index_default = {
         if (idx >= 0) mm.photos[idx] = check.sanitized;
         else mm.photos.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u06AF\u0627\u0644\u0631\u06CC \u062A\u0635\u0627\u0648\u06CC\u0631", check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -2728,6 +3025,7 @@ var index_default = {
         if (idx >= 0) mm.videos[idx] = check.sanitized;
         else mm.videos.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u06AF\u0632\u0627\u0631\u0634 \u0648\u06CC\u062F\u06CC\u0648\u06CC\u06CC", check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -2738,6 +3036,7 @@ var index_default = {
         if (idx >= 0) mm.audio[idx] = check.sanitized;
         else mm.audio.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u0635\u0648\u062A \u0648 \u067E\u0627\u062F\u06A9\u0633\u062A", check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -2748,6 +3047,7 @@ var index_default = {
         if (idx >= 0) mm.publications[idx] = check.sanitized;
         else mm.publications.unshift(check.sanitized);
         await saveMultimedia(env, mm);
+        await touchPortalContentTimestamp(env);
         await appendAuditLog(env, "\u0645\u062F\u06CC\u0631\u06CC\u062A \u0646\u0634\u0631\u06CC\u0647 \u067E\u0627\u06CC\u06AF\u0627\u0647", check.sanitized.title);
         return jsonResponse({ item: check.sanitized, multimedia: mm }, 200, admHeaders);
       }
@@ -2765,6 +3065,7 @@ var index_default = {
       else if (kind === "publications") mm.publications = mm.publications.filter((x) => x.id !== id);
       else return jsonResponse({ error: "\u0628\u062E\u0634 \u0686\u0646\u062F\u0631\u0633\u0627\u0646\u0647\u200C\u0627\u06CC \u0646\u0627\u0645\u0639\u062A\u0628\u0631 \u0627\u0633\u062A." }, 404, admHeaders);
       await saveMultimedia(env, mm);
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, "\u062D\u0630\u0641 \u0645\u0648\u0631\u062F \u0686\u0646\u062F\u0631\u0633\u0627\u0646\u0647\u200C\u0627\u06CC", `${kind}: ${id}`);
       return jsonResponse({ ok: true, multimedia: mm }, 200, admHeaders);
     }
@@ -2812,6 +3113,7 @@ var index_default = {
       } else {
         memoryNews = [created, ...memoryNews];
       }
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, "\u0627\u0646\u062A\u0634\u0627\u0631 \u062E\u0628\u0631 \u062C\u062F\u06CC\u062F", created.title);
       return jsonResponse({ item: created }, 201, admHeaders);
     }
@@ -2858,6 +3160,7 @@ var index_default = {
       } else {
         memoryNews = memoryNews.map((item) => item.id === id ? updated : item);
       }
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, "\u0648\u06CC\u0631\u0627\u06CC\u0634 \u062E\u0628\u0631", updated.title);
       return jsonResponse({ item: updated }, 200, admHeaders);
     }
@@ -2875,6 +3178,7 @@ var index_default = {
       flags.hiddenNewsIds = flags.hiddenNewsIds.filter((x) => x !== id);
       flags.pinnedNewsIds = flags.pinnedNewsIds.filter((x) => x !== id);
       await saveVisibilityFlags(env, flags);
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, "\u062D\u0630\u0641 \u062E\u0628\u0631", `\u0634\u0646\u0627\u0633\u0647: ${id}`);
       return jsonResponse({ ok: true }, 200, admHeaders);
     }
@@ -2921,6 +3225,7 @@ var index_default = {
       } else {
         memoryNotices = [created, ...memoryNotices];
       }
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, "\u062B\u0628\u062A \u0627\u0637\u0644\u0627\u0639\u06CC\u0647 \u0641\u0648\u0631\u06CC", created.title);
       return jsonResponse({ item: created }, 201, admHeaders);
     }
@@ -2964,6 +3269,7 @@ var index_default = {
       } else {
         memoryNotices = memoryNotices.map((item) => item.id === id ? updated : item);
       }
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, "\u0648\u06CC\u0631\u0627\u06CC\u0634 \u0627\u0637\u0644\u0627\u0639\u06CC\u0647", updated.title);
       return jsonResponse({ item: updated }, 200, admHeaders);
     }
@@ -2980,6 +3286,7 @@ var index_default = {
       const flags = await getVisibilityFlags(env);
       flags.hiddenNoticeIds = flags.hiddenNoticeIds.filter((x) => x !== id);
       await saveVisibilityFlags(env, flags);
+      await touchPortalContentTimestamp(env);
       await appendAuditLog(env, "\u062D\u0630\u0641 \u0627\u0637\u0644\u0627\u0639\u06CC\u0647", `\u0634\u0646\u0627\u0633\u0647: ${id}`);
       return jsonResponse({ ok: true }, 200, admHeaders);
     }
@@ -3065,9 +3372,18 @@ var index_default = {
       if (!check.valid) {
         return jsonResponse({ error: "\u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u0648\u0627\u0631\u062F \u0634\u062F\u0647 \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A.", errors: check.errors }, 400, admHeaders);
       }
-      await saveSettings(env, check.sanitized);
-      await appendAuditLog(env, "\u0648\u06CC\u0631\u0627\u06CC\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u062F\u0631\u06AF\u0627\u0647", `\u0639\u0646\u0648\u0627\u0646: ${check.sanitized.siteTitle}`);
-      return jsonResponse({ settings: check.sanitized }, 200, admHeaders);
+      const stamped = stampNowUpdateMetadata();
+      const incomingUpdated = typeof body.updatedDateJalali === "string" ? body.updatedDateJalali.trim() : "";
+      const userExplicitlyChangedDate = Boolean(incomingUpdated) && incomingUpdated !== current.updatedDateJalali && incomingUpdated !== LEGACY_PLACEHOLDER_DATE_JALALI;
+      const finalSettings = {
+        ...check.sanitized,
+        currentDateJalali: stamped.currentDateJalali,
+        updatedDateJalali: userExplicitlyChangedDate ? incomingUpdated : stamped.updatedDateJalali,
+        updatedAtIso: stamped.updatedAtIso
+      };
+      await saveSettings(env, finalSettings);
+      await appendAuditLog(env, "\u0648\u06CC\u0631\u0627\u06CC\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A \u062F\u0631\u06AF\u0627\u0647", `\u0639\u0646\u0648\u0627\u0646: ${finalSettings.siteTitle}`);
+      return jsonResponse({ settings: finalSettings }, 200, admHeaders);
     }
     if (request.method === "POST" && path === "/api/admin/media") {
       const auth = await requireAdmin(request, env);
