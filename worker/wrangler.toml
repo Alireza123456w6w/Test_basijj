@@ -3,7 +3,9 @@ main = "index.ts"
 compatibility_date = "2026-12-01"
 
 [vars]
-# Comma-separated explicit origins allowed to call authenticated /api/admin/* endpoints
+# Comma-separated explicit origins allowed to call authenticated /api/admin/* endpoints.
+# *.vercel.app origins (production + preview deployments) are additionally allowed
+# via suffix matching inside worker/index.ts (see ALLOWED_ORIGIN_HOST_SUFFIXES).
 ALLOWED_ORIGIN = "https://alireza123456w6w.github.io,http://localhost:3000"
 
 # Cloudflare D1 database binding (required for persistent posts, settings, auth, and service requests)
@@ -18,7 +20,7 @@ database_id = "b19646dc-7ed5-4066-ad6f-648964327e4a"
 # bucket_name = "basij-kangavar-media"
 
 # Optional KV namespace for fast edge caching / sequence backup
-# [[kv_namespaces]]
+# [kv_namespaces]
 # binding = "PORTAL_KV"
 # id = "REPLACE_WITH_KV_NAMESPACE_ID"
 
