@@ -137,19 +137,43 @@ let memoryAuth: StoredAuthState = {
 let ephemeralSigningSecret = '';
 let memorySequence = 1003;
 
+/*
+ * Dynamic origin patterns allowed in addition to the explicit ALLOWED_ORIGIN list.
+ * - *.vercel.app: covers Vercel production + preview deployments of this portal
+ *   (e.g. https://test-basijj.vercel.app, https://test-basijj-abc123-foo.vercel.app).
+ */
+const ALLOWED_ORIGIN_HOST_SUFFIXES = ['.vercel.app'];
+
+function isDynamicAllowedOrigin(origin: string): boolean {
+  if (!origin || !/^https:\/\//i.test(origin)) return false;
+  try {
+    const host = new URL(origin).hostname.toLowerCase();
+    return ALLOWED_ORIGIN_HOST_SUFFIXES.some(
+      (suffix) => host.endsWith(suffix) && host.length > suffix.length
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isKnownAllowedOrigin(origin: string, env: WorkerEnv): boolean {
+  if (!origin) return false;
+  if (getAllowedAdminOrigins(env).includes(origin)) return true;
+  return isDynamicAllowedOrigin(origin);
+}
+
 function publicCorsHeaders(request: Request, env: WorkerEnv): Record<string, string> {
   const origin = request.headers.get('Origin')?.trim().replace(/\/+$/, '') ?? '';
-  const allowlist = getAllowedAdminOrigins(env);
   const configured = (env.ALLOWED_ORIGIN || '')
     .split(',')
     .map((o) => o.trim().replace(/\/+$/, ''))
     .filter(Boolean);
   let allowOrigin = '*';
   if (configured.length > 0 && !configured.includes('*')) {
-    if (origin && allowlist.includes(origin)) {
+    if (origin && isKnownAllowedOrigin(origin, env)) {
       allowOrigin = origin;
     } else {
-      allowOrigin = allowlist[0] || '*';
+      allowOrigin = configured[0] || '*';
     }
   }
   return {
@@ -171,14 +195,13 @@ function getAllowedAdminOrigins(env: WorkerEnv): string[] {
 
 function adminCorsHeaders(request: Request, env: WorkerEnv): Record<string, string> {
   const origin = request.headers.get('Origin')?.trim().replace(/\/+$/, '') ?? '';
-  const allowlist = getAllowedAdminOrigins(env);
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     Vary: 'Origin',
   };
 
-  if (origin && allowlist.includes(origin)) {
+  if (origin && isKnownAllowedOrigin(origin, env)) {
     headers['Access-Control-Allow-Origin'] = origin;
   }
   return headers;
@@ -189,7 +212,7 @@ function isOriginAllowedForAdmin(request: Request, env: WorkerEnv): boolean {
   if (!origin) return true; // Non-browser CLI / curl or same-origin without Origin header
   const reqOrigin = new URL(request.url).origin.replace(/\/+$/, '');
   if (origin === reqOrigin) return true;
-  return getAllowedAdminOrigins(env).includes(origin);
+  return isKnownAllowedOrigin(origin, env);
 }
 
 function jsonResponse(
@@ -840,8 +863,8 @@ export default {
         const row = await env.DB.prepare(
           `SELECT content_type, fallback_base64 FROM media_assets WHERE key = ? LIMIT 1`
         )
-          .bind(safeKey)
-          .first<{ content_type?: string; fallback_base64?: string }>();
+            .bind(safeKey)
+            .first<{ content_type?: string; fallback_base64?: string }>();
         if (row?.fallback_base64) {
           const bytes = decodeBase64Bytes(row.fallback_base64);
           return new Response(bytes.slice().buffer, {
@@ -1573,23 +1596,23 @@ export default {
            (id, date_jalali, category, category_label, title, summary, body_json, author, reading_minutes, img, alt, caption, sort_order, updated_at_iso)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-          .bind(
-            created.id,
-            created.date,
-            created.category,
-            created.categoryLabel,
-            created.title,
-            created.summary,
-            JSON.stringify(created.body),
-            created.author,
-            created.readingMinutes,
-            created.img,
-            created.alt,
-            created.caption,
-            -Math.floor(Date.now() / 1000),
-            new Date().toISOString()
-          )
-          .run();
+            .bind(
+              created.id,
+              created.date,
+              created.category,
+              created.categoryLabel,
+              created.title,
+              created.summary,
+              JSON.stringify(created.body),
+              created.author,
+              created.readingMinutes,
+              created.img,
+              created.alt,
+              created.caption,
+              -Math.floor(Date.now() / 1000),
+              new Date().toISOString()
+            )
+            .run();
       } else {
         memoryNews = [created, ...memoryNews];
       }
@@ -1634,22 +1657,22 @@ export default {
            SET date_jalali = ?, category = ?, category_label = ?, title = ?, summary = ?, body_json = ?, author = ?, reading_minutes = ?, img = ?, alt = ?, caption = ?, updated_at_iso = ?
            WHERE id = ?`
         )
-          .bind(
-            updated.date,
-            updated.category,
-            updated.categoryLabel,
-            updated.title,
-            updated.summary,
-            JSON.stringify(updated.body),
-            updated.author,
-            updated.readingMinutes,
-            updated.img,
-            updated.alt,
-            updated.caption,
-            new Date().toISOString(),
-            id
-          )
-          .run();
+            .bind(
+              updated.date,
+              updated.category,
+              updated.categoryLabel,
+              updated.title,
+              updated.summary,
+              JSON.stringify(updated.body),
+              updated.author,
+              updated.readingMinutes,
+              updated.img,
+              updated.alt,
+              updated.caption,
+              new Date().toISOString(),
+              id
+            )
+            .run();
       } else {
         memoryNews = memoryNews.map((item) => (item.id === id ? updated : item));
       }
@@ -1711,21 +1734,21 @@ export default {
            (id, badge_text, variant, date_jalali, title, summary, location, schedule, action_service_type, action_label, sort_order, updated_at_iso)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
-          .bind(
-            created.id,
-            created.badgeText,
-            created.variant,
-            created.date,
-            created.title,
-            created.summary,
-            created.location,
-            created.schedule,
-            created.actionServiceType ?? null,
-            created.actionLabel ?? null,
-            -Math.floor(Date.now() / 1000),
-            new Date().toISOString()
-          )
-          .run();
+            .bind(
+              created.id,
+              created.badgeText,
+              created.variant,
+              created.date,
+              created.title,
+              created.summary,
+              created.location,
+              created.schedule,
+              created.actionServiceType ?? null,
+              created.actionLabel ?? null,
+              -Math.floor(Date.now() / 1000),
+              new Date().toISOString()
+            )
+            .run();
       } else {
         memoryNotices = [created, ...memoryNotices];
       }
@@ -1765,20 +1788,20 @@ export default {
            SET badge_text = ?, variant = ?, date_jalali = ?, title = ?, summary = ?, location = ?, schedule = ?, action_service_type = ?, action_label = ?, updated_at_iso = ?
            WHERE id = ?`
         )
-          .bind(
-            updated.badgeText,
-            updated.variant,
-            updated.date,
-            updated.title,
-            updated.summary,
-            updated.location,
-            updated.schedule,
-            updated.actionServiceType ?? null,
-            updated.actionLabel ?? null,
-            new Date().toISOString(),
-            id
-          )
-          .run();
+            .bind(
+              updated.badgeText,
+              updated.variant,
+              updated.date,
+              updated.title,
+              updated.summary,
+              updated.location,
+              updated.schedule,
+              updated.actionServiceType ?? null,
+              updated.actionLabel ?? null,
+              new Date().toISOString(),
+              id
+            )
+            .run();
       } else {
         memoryNotices = memoryNotices.map((item) => (item.id === id ? updated : item));
       }
@@ -1843,21 +1866,21 @@ export default {
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(tracking_code) DO UPDATE SET status = excluded.status, unit_note = excluded.unit_note`
         )
-          .bind(
-            updated.trackingCode,
-            updated.serviceType,
-            updated.fullName,
-            updated.phone,
-            updated.nationalId ?? null,
-            updated.ageGroup ?? null,
-            updated.address ?? null,
-            updated.details,
-            updated.status,
-            updated.submittedAtJalali,
-            updated.createdAtIso,
-            updated.unitNote
-          )
-          .run();
+            .bind(
+              updated.trackingCode,
+              updated.serviceType,
+              updated.fullName,
+              updated.phone,
+              updated.nationalId ?? null,
+              updated.ageGroup ?? null,
+              updated.address ?? null,
+              updated.details,
+              updated.status,
+              updated.submittedAtJalali,
+              updated.createdAtIso,
+              updated.unitNote
+            )
+            .run();
       }
       memoryRequests.set(code, updated);
 
@@ -1962,15 +1985,15 @@ export default {
           `INSERT INTO media_assets (key, url, content_type, size_bytes, uploaded_at_iso, fallback_base64)
            VALUES (?, ?, ?, ?, ?, ?)`
         )
-          .bind(
-            record.key,
-            record.url,
-            record.contentType,
-            record.sizeBytes,
-            record.uploadedAtIso,
-            env.MEDIA_BUCKET ? null : encodeBase64Bytes(bytes)
-          )
-          .run();
+            .bind(
+              record.key,
+              record.url,
+              record.contentType,
+              record.sizeBytes,
+              record.uploadedAtIso,
+              env.MEDIA_BUCKET ? null : encodeBase64Bytes(bytes)
+            )
+            .run();
       } else {
         memoryMedia.set(key, { record, bytes });
       }
